@@ -1,0 +1,86 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: masalamesh
+      POSTGRES_PASSWORD: masalamesh_dev_password
+      POSTGRES_DB: masalamesh
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U masalamesh -d masalamesh"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api-1:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      REPLICA_ID: api-1
+      PORT: "8080"
+      DATABASE_URL: postgres://masalamesh:masalamesh_dev_password@postgres:5432/masalamesh?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      IP_HMAC_PEPPER: dev-pepper-change-in-prod
+      ADMIN_TOKEN: dev-admin-token-change-in-prod
+      TRUSTED_PROXY_HOPS: "1"
+      CORPUS_PATH: /app/data/menu-corpus.json
+    volumes:
+      - ./frontend/public/data/menu-corpus.json:/app/data/menu-corpus.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api-2:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      REPLICA_ID: api-2
+      PORT: "8080"
+      DATABASE_URL: postgres://masalamesh:masalamesh_dev_password@postgres:5432/masalamesh?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      IP_HMAC_PEPPER: dev-pepper-change-in-prod
+      ADMIN_TOKEN: dev-admin-token-change-in-prod
+      TRUSTED_PROXY_HOPS: "1"
+      CORPUS_PATH: /app/data/menu-corpus.json
+    volumes:
+      - ./frontend/public/data/menu-corpus.json:/app/data/menu-corpus.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./infra/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api-1
+      - api-2
+
+volumes:
+  pgdata:
+  redisdata:

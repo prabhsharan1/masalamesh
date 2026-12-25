@@ -1,0 +1,338 @@
+{
+  "corpus_version": 1,
+  "restaurant": {
+    "name": "MasalaMesh Kitchen",
+    "tagline": "Modern Indian Dining on the Open Agentic Web",
+    "address": "418 Spice Market Ave, Jersey City, NJ 07302",
+    "phone": "+1-201-555-0148",
+    "hours": {
+      "mon_thu": "11:30 AM - 10:00 PM",
+      "fri_sat": "11:30 AM - 11:00 PM",
+      "sun": "12:00 PM - 9:30 PM"
+    }
+  },
+  "valid_dietary_facets": [
+    "vegetarian",
+    "vegan",
+    "gluten_free",
+    "nut_free",
+    "dairy_free",
+    "egg_free",
+    "halal",
+    "jain_available"
+  ],
+  "dishes": [
+    {
+      "dish_id": "samosa_chaat",
+      "name": "Crispy Samosa Chaat",
+      "category": "Appetizers",
+      "price_usd": 9.95,
+      "spice_level": 2,
+      "description": "Crushed vegetable samosas topped with spiced chickpeas, tamarind chutney, mint yogurt, and crisp sev.",
+      "ingredients": ["potato", "peas", "chickpeas", "wheat_pastry", "yogurt", "tamarind", "mint", "sev"],
+      "allergens": ["gluten", "dairy"],
+      "dietary_facets": ["vegetarian", "nut_free", "egg_free", "halal"],
+      "nutrition": { "calories": 420, "protein_g": 10, "carbs_g": 58, "fat_g": 16 }
+    },
+    {
+      "dish_id": "onion_bhaji",
+      "name": "Golden Onion Bhaji",
+      "category": "Appetizers",
+      "price_usd": 8.50,
+      "spice_level": 1,
+      "description": "Crisp chickpea-flour fritters with caramelized red onion, ajwain, and fresh coriander.",
+      "ingredients": ["red_onion", "chickpea_flour", "ajwain", "coriander", "ginger", "turmeric"],
+      "allergens": [],
+      "dietary_facets": ["vegetarian", "vegan", "gluten_free", "nut_free", "dairy_free", "egg_free", "halal"],
+      "nutrition": { "calories": 310, "protein_g": 8, "carbs_g": 36, "fat_g": 15 }
+    },
+    {
+      "dish_id": "gobi_manchurian",
+      "name": "Smoky Gobi Manchurian",
+      "category": "Appetizers",
+      "price_usd": 11.95,
+      "spice_level": 3,
+      "description": "Crisp cauliflower florets tossed in a tangy roasted-garlic, soy, and chili glaze.",
+      "ingredients": ["cauliflower", "soy_sauce", "garlic", "ginger", "green_chili", "scallion", "cornstarch"],
+      "allergens": ["soy", "gluten"],
+      "dietary_facets": ["vegetarian", "vegan", "nut_free", "dairy_free", "egg_free", "halal"],
+      "nutrition": { "calories": 340, "protein_g": 7, "carbs_g": 44, "fat_g": 14 }
+    },
+    {
+      "dish_id": "paneer_tikka",
+      "name": "Tandoori Paneer Tikka",
+      "category": "Tandoor",
+      "price_usd": 14.95,
+      "spice_level": 2,
+      "description": "Char-grilled house-made cottage cheese cubes marinated in hung yogurt, Kashmiri chili, and roasted cumin. Jain preparation swaps onion/garlic marinade.",
+      "ingredients": ["paneer", "yogurt", "kashmiri_chili", "cumin", "bell_pepper", "lemon"],
+      "allergens": ["dairy"],
+      "dietary_facets": ["vegetarian", "gluten_free", "nut_free", "egg_free", "halal", "jain_available"],
+      "nutrition": { "calories": 380, "protein_g": 22, "carbs_g": 11, "fat_g": 28 }
+    },
+    {
+      "dish_id": "chicken_tikka_skewers",
+      "name": "Charred Chicken Tikka",
+      "category": "Tandoor",
+      "price_usd": 16.95,
+      "spice_level": 2,
+      "description": "Boneless halal chicken marinated overnight in spiced yogurt and ginger, roasted over oak charcoal.",
+      "ingredients": ["chicken", "yogurt", "ginger", "garlic", "kashmiri_chili", "garam_masala", "lemon"],
+      "allergens": ["dairy"],
+      "dietary_facets": ["gluten_free", "nut_free", "egg_free", "halal"],
+      "nutrition": { "calories": 360, "protein_g": 38, "carbs_g": 7, "fat_g": 19 }
+    },
+    {
+      "dish_id": "lamb_seekh_kebab",
+      "name": "Spiced Lamb Seekh Kebab",
+      "category": "Tandoor",
+      "price_usd": 18.95,
+      "spice_level": 3,
+      "description": "Hand-minced halal lamb skewers seasoned with mint, green chili, black cardamom, and toasted coriander.",
+      "ingredients": ["lamb", "mint", "green_chili", "coriander", "cardamom", "ginger", "onion"],
+      "allergens": [],
+      "dietary_facets": ["gluten_free", "nut_free", "dairy_free", "egg_free", "halal"],
+      "nutrition": { "calories": 410, "protein_g": 31, "carbs_g": 5, "fat_g": 29 }
+    },
+    {
+      "dish_id": "butter_chicken",
+      "name": "Old Delhi Butter Chicken",
+      "category": "Curries",
+      "price_usd": 19.50,
+      "spice_level": 1,
+      "description": "Tandoori halal chicken simmered in velvety tomato-butter gravy enriched with fenugreek leaves and cashew cream.",
+      "ingredients": ["chicken", "tomato", "butter", "cream", "cashew", "fenugreek", "ginger", "garlic"],
+      "allergens": ["dairy", "nuts"],
+      "dietary_facets": ["gluten_free", "egg_free", "halal"],
+      "nutrition": { "calories": 590, "protein_g": 34, "carbs_g": 18, "fat_g": 42 }
+    },
+    {
+      "dish_id": "chicken_tikka_masala",
+      "name": "Classic Chicken Tikka Masala",
+      "category": "Curries",
+      "price_usd": 19.95,
+      "spice_level": 2,
+      "description": "Roasted chicken tikka folded into a bright onion-tomato masala with toasted cumin and cream.",
+      "ingredients": ["chicken", "tomato", "onion", "cream", "cumin", "garam_masala", "ginger", "garlic"],
+      "allergens": ["dairy"],
+      "dietary_facets": ["gluten_free", "nut_free", "egg_free", "halal"],
+      "nutrition": { "calories": 540, "protein_g": 35, "carbs_g": 20, "fat_g": 36 }
+    },
+    {
+      "dish_id": "palak_paneer",
+      "name": "Velvet Palak Paneer",
+      "category": "Curries",
+      "price_usd": 17.50,
+      "spice_level": 1,
+      "description": "Fresh spinach puree tempered with cumin and folded with soft paneer cubes. Available Jain-style without onion or garlic.",
+      "ingredients": ["spinach", "paneer", "cream", "cumin", "turmeric", "tomato", "fenugreek"],
+      "allergens": ["dairy"],
+      "dietary_facets": ["vegetarian", "gluten_free", "nut_free", "egg_free", "halal", "jain_available"],
+      "nutrition": { "calories": 430, "protein_g": 19, "carbs_g": 15, "fat_g": 33 }
+    },
+    {
+      "dish_id": "malai_kofta",
+      "name": "Royal Malai Kofta",
+      "category": "Curries",
+      "price_usd": 17.95,
+      "spice_level": 1,
+      "description": "Golden paneer-and-potato dumplings in a saffron cashew-almond cream gravy.",
+      "ingredients": ["paneer", "potato", "wheat_flour", "cashew", "almond", "cream", "saffron", "cardamom"],
+      "allergens": ["dairy", "nuts", "gluten"],
+      "dietary_facets": ["vegetarian", "egg_free", "halal"],
+      "nutrition": { "calories": 610, "protein_g": 15, "carbs_g": 42, "fat_g": 43 }
+    },
+    {
+      "dish_id": "chana_masala",
+      "name": "Punjabi Chana Masala",
+      "category": "Curries",
+      "price_usd": 15.95,
+      "spice_level": 2,
+      "description": "Slow-braised chickpeas in roasted cumin, dried mango powder, tomato, and black tea masala. Jain prep omits onion and garlic.",
+      "ingredients": ["chickpeas", "tomato", "amchur", "cumin", "coriander", "ginger", "chili"],
+      "allergens": [],
+      "dietary_facets": ["vegetarian", "vegan", "gluten_free", "nut_free", "dairy_free", "egg_free", "halal", "jain_available"],
+      "nutrition": { "calories": 370, "protein_g": 14, "carbs_g": 54, "fat_g": 11 }
+    },
+    {
+      "dish_id": "dal_tadka",
+      "name": "Smoky Yellow Dal Tadka",
+      "category": "Curries",
+      "price_usd": 14.50,
+      "spice_level": 1,
+      "description": "Yellow toor lentils finished with sizzling cumin, asafoetida, Kashmiri chili, and cilantro. Vegan by default and Jain-available.",
+      "ingredients": ["yellow_lentils", "tomato", "cumin", "asafoetida", "turmeric", "cilantro", "olive_oil"],
+      "allergens": [],
+      "dietary_facets": ["vegetarian", "vegan", "gluten_free", "nut_free", "dairy_free", "egg_free", "halal", "jain_available"],
+      "nutrition": { "calories": 310, "protein_g": 16, "carbs_g": 45, "fat_g": 7 }
+    },
+    {
+      "dish_id": "lamb_vindaloo",
+      "name": "Goan Lamb Vindaloo",
+      "category": "Curries",
+      "price_usd": 21.50,
+      "spice_level": 5,
+      "description": "Fiery Goan curry of braised halal lamb in red-chili, vinegar, clove, and roasted-spice reduction.",
+      "ingredients": ["lamb", "kashmiri_chili", "vinegar", "garlic", "ginger", "clove", "cinnamon", "potato"],
+      "allergens": [],
+      "dietary_facets": ["gluten_free", "nut_free", "dairy_free", "egg_free", "halal"],
+      "nutrition": { "calories": 480, "protein_g": 33, "carbs_g": 24, "fat_g": 28 }
+    },
+    {
+      "dish_id": "hyderabadi_veg_biryani",
+      "name": "Hyderabadi Dum Veg Biryani",
+      "category": "Biryani",
+      "price_usd": 17.95,
+      "spice_level": 3,
+      "description": "Aged basmati rice layered with seasonal vegetables, saffron, mint, rose water, and crisp caramelized onions, sealed under dough.",
+      "ingredients": ["basmati_rice", "mixed_vegetables", "saffron", "mint", "yogurt", "ghee", "whole_spices"],
+      "allergens": ["dairy"],
+      "dietary_facets": ["vegetarian", "gluten_free", "nut_free", "egg_free", "halal"],
+      "nutrition": { "calories": 520, "protein_g": 11, "carbs_g": 78, "fat_g": 18 }
+    },
+    {
+      "dish_id": "chicken_dum_biryani",
+      "name": "Royal Chicken Dum Biryani",
+      "category": "Biryani",
+      "price_usd": 20.50,
+      "spice_level": 3,
+      "description": "Fragrant basmati rice steamed with saffron-marinated halal chicken, fried shallots, and mint leaves.",
+      "ingredients": ["basmati_rice", "chicken", "yogurt", "saffron", "mint", "shallot", "ghee", "cardamom"],
+      "allergens": ["dairy"],
+      "dietary_facets": ["gluten_free", "nut_free", "egg_free", "halal"],
+      "nutrition": { "calories": 610, "protein_g": 32, "carbs_g": 72, "fat_g": 21 }
+    },
+    {
+      "dish_id": "garlic_naan",
+      "name": "Tandoor Garlic Naan",
+      "category": "Breads",
+      "price_usd": 4.95,
+      "spice_level": 0,
+      "description": "Blistered leavened flatbread brushed with roasted garlic butter and sea salt.",
+      "ingredients": ["wheat_flour", "yogurt", "garlic", "butter", "cilantro"],
+      "allergens": ["gluten", "dairy"],
+      "dietary_facets": ["vegetarian", "nut_free", "egg_free", "halal"],
+      "nutrition": { "calories": 260, "protein_g": 7, "carbs_g": 41, "fat_g": 8 }
+    },
+    {
+      "dish_id": "tandoori_roti",
+      "name": "Whole Wheat Tandoori Roti",
+      "category": "Breads",
+      "price_usd": 3.95,
+      "spice_level": 0,
+      "description": "Unleavened whole-wheat flatbread baked crisp on the clay oven wall with zero dairy.",
+      "ingredients": ["whole_wheat_flour", "water", "sea_salt"],
+      "allergens": ["gluten"],
+      "dietary_facets": ["vegetarian", "vegan", "nut_free", "dairy_free", "egg_free", "halal", "jain_available"],
+      "nutrition": { "calories": 180, "protein_g": 6, "carbs_g": 36, "fat_g": 1 }
+    },
+    {
+      "dish_id": "gulab_jamun",
+      "name": "Warm Gulab Jamun",
+      "category": "Desserts",
+      "price_usd": 7.50,
+      "spice_level": 0,
+      "description": "Milk-solid dumplings steeped in warm cardamom and rosewater syrup, topped with crushed pistachios.",
+      "ingredients": ["milk_solids", "wheat_flour", "sugar", "cardamom", "rosewater", "pistachio", "ghee"],
+      "allergens": ["dairy", "gluten", "nuts"],
+      "dietary_facets": ["vegetarian", "egg_free", "halal"],
+      "nutrition": { "calories": 380, "protein_g": 6, "carbs_g": 59, "fat_g": 14 }
+    },
+    {
+      "dish_id": "mango_lassi",
+      "name": "Alphonso Mango Lassi",
+      "category": "Beverages",
+      "price_usd": 6.50,
+      "spice_level": 0,
+      "description": "Chilled whipped yogurt blended with ripe Alphonso mango pulp and a pinch of green cardamom.",
+      "ingredients": ["mango_pulp", "yogurt", "milk", "cardamom", "cane_sugar"],
+      "allergens": ["dairy"],
+      "dietary_facets": ["vegetarian", "gluten_free", "nut_free", "egg_free", "halal", "jain_available"],
+      "nutrition": { "calories": 240, "protein_g": 8, "carbs_g": 42, "fat_g": 5 }
+    },
+    {
+      "dish_id": "masala_chai",
+      "name": "Oat Milk Masala Chai",
+      "category": "Beverages",
+      "price_usd": 4.95,
+      "spice_level": 1,
+      "description": "Assam black tea simmered with crushed ginger, green cardamom, cinnamon, and creamy oat milk.",
+      "ingredients": ["assam_tea", "oat_milk", "ginger", "cardamom", "cinnamon", "cane_sugar"],
+      "allergens": [],
+      "dietary_facets": ["vegetarian", "vegan", "gluten_free", "nut_free", "dairy_free", "egg_free", "halal"],
+      "nutrition": { "calories": 140, "protein_g": 3, "carbs_g": 24, "fat_g": 3 }
+    }
+  ],
+  "policies": [
+    {
+      "doc_key": "hours",
+      "title": "Opening Hours",
+      "content": "MasalaMesh Kitchen is open Monday through Thursday 11:30 AM to 10:00 PM, Friday and Saturday 11:30 AM to 11:00 PM, and Sunday 12:00 PM to 9:30 PM. Last dine-in seating is 30 minutes before close."
+    },
+    {
+      "doc_key": "location_parking",
+      "title": "Location & Parking",
+      "content": "We are located at 418 Spice Market Ave, Jersey City, NJ 07302, two blocks from Grove Street PATH. Validated garage parking is available across the street for 2 hours with dine-in receipts."
+    },
+    {
+      "doc_key": "allergen_protocol",
+      "title": "Allergen Safety Protocol",
+      "content": "Dishes containing nuts (Butter Chicken, Malai Kofta, Gulab Jamun) are prepared with dedicated utensils. Dairy, gluten, soy, and nut allergens are explicitly tagged per dish. Guests with severe anaphylactic allergies should notify staff and verify via the peer nutrition verifier agent."
+    },
+    {
+      "doc_key": "jain_prep_policy",
+      "title": "Jain Preparation Policy",
+      "content": "Jain-available dishes (Tandoori Paneer Tikka, Velvet Palak Paneer, Punjabi Chana Masala, Smoky Yellow Dal Tadka, Whole Wheat Tandoori Roti, Alphonso Mango Lassi) are cooked completely free of onion, garlic, potato, carrot, and root vegetables using separate clean pans."
+    },
+    {
+      "doc_key": "halal_certification",
+      "title": "Halal Certification",
+      "content": "All chicken and lamb served at MasalaMesh Kitchen is 100% Zabiha Halal certified from local regional suppliers. No pork or alcohol is used in any dish or marinade."
+    },
+    {
+      "doc_key": "spice_guide",
+      "title": "Spice Level Guide",
+      "content": "Dishes are rated 0 (Zero/Cooling), 1 (Mild), 2 (Medium Balanced), 3 (Warm Spicy), 4 (Hot), and 5 (Fiery Goan). Most curries can be lowered to level 1 on request."
+    },
+    {
+      "doc_key": "catering_policy",
+      "title": "Catering & Private Events",
+      "content": "Half-tray and full-tray catering packages are available for groups of 15 to 250 guests with 48-hour advance notice. Dedicated vegan, gluten-free, and Jain menus can be arranged."
+    },
+    {
+      "doc_key": "reservation_policy",
+      "title": "Reservations & Idempotent Booking",
+      "content": "Reservations accept parties of 1 to 20 guests online up to 30 days ahead. Each booking request carries an Idempotency-Key so double-clicks or network retries never create duplicate tables. Grace period is 15 minutes."
+    }
+  ],
+  "simulator_prompts": [
+    {
+      "prompt_id": "sim_hours_sunday",
+      "query": "What are your Sunday opening hours?",
+      "category": "STATIC_FAQ",
+      "expected_facets": [],
+      "expected_dish_ids": []
+    },
+    {
+      "prompt_id": "sim_paneer_jain",
+      "query": "Is the Paneer Tikka safe for a nut-allergic Jain guest?",
+      "category": "MENU_INFO",
+      "expected_facets": ["jain_available", "nut_free"],
+      "expected_dish_ids": ["paneer_tikka"]
+    },
+    {
+      "prompt_id": "sim_gluten_free",
+      "query": "Which curries are gluten-free and dairy-free?",
+      "category": "MENU_INFO",
+      "expected_facets": ["gluten_free", "dairy_free"],
+      "expected_dish_ids": []
+    },
+    {
+      "prompt_id": "sim_spice_mild",
+      "query": "What mild vegetarian dishes do you recommend for kids?",
+      "category": "MENU_INFO",
+      "expected_facets": ["vegetarian"],
+      "expected_dish_ids": []
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+# Source HOCON definition for the MasalaMesh WWAW MVP 0.3 agent network.
+# Compiled to data-only JSON at frontend/public/agents/masala-mesh.network.json.
+# Never parse HOCON directly inside the Vite browser bundle.
+
+{
+  "metadata": {
+    "name": "masala_mesh",
+    "version": "1.0.0",
+    "description": "Open Agentic Web concierge network for MasalaMesh Kitchen.",
+    "sample_queries": [
+      "What are your Sunday opening hours?",
+      "Is the Paneer Tikka safe for a nut-allergic Jain guest?",
+      "Which curries are gluten-free and dairy-free?",
+      "Book a table for 4 tonight at 7:00 PM."
+    ]
+  },
+
+  "max_steps": 8,
+
+  "llm_config": {
+    "model_name": "llama-3.1-8b-instant",
+    "temperature": 0.1,
+    "max_tokens": 256
+  },
+
+  "agents": {
+    "masala_concierge": {
+      "description": "Front agent handling visitor dialogue, routing dietary/menu questions, delegating allergen verification to the peer site, and coordinating bookings.",
+      "instructions": "You are the front concierge for MasalaMesh Kitchen. Rely strictly on tool results and menu corpus facts. Never invent prices, allergens, or reservation IDs. For allergen or macro verification, delegate to verify_nutrition_with_peer with visitor consent.",
+      "tools": [
+        "search_menu",
+        "check_dietary",
+        "create_reservation",
+        "verify_nutrition_with_peer",
+        "menu_rag_specialist",
+        "reservation_specialist"
+      ]
+    },
+    "menu_rag_specialist": {
+      "description": "Specialist for grounded dish lookup, spice levels, halal/Jain prep policies, and dietary filtering.",
+      "instructions": "Answer menu and dietary policy questions strictly from retrieved menu corpus items. Always distinguish nut, dairy, gluten, and Jain constraints explicitly.",
+      "tools": [
+        "search_menu",
+        "check_dietary"
+      ]
+    },
+    "reservation_specialist": {
+      "description": "Specialist for validating party size, time slots, and idempotent table bookings.",
+      "instructions": "Confirm guest name, party size (1-20), slot timestamp, and dietary notes before calling create_reservation with a unique Idempotency-Key.",
+      "tools": [
+        "create_reservation"
+      ]
+    }
+  }
+}

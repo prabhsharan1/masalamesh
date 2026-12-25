@@ -1,0 +1,45 @@
+{
+  "schema_version": "0.3",
+  "site_name": "NutriVerify Peer Agent",
+  "site_description": "Independent Open Agentic Web peer service providing allergen cross-check and macro estimation for federated restaurant agents.",
+  "networks": [
+    {
+      "name": "nutrition_verifier_net",
+      "front_agent": "nutrition_verifier",
+      "description": "Read-only independent verifier for allergen matrices, Jain/halal/vegan compatibility, and nutrition macros.",
+      "network_json": "/agents/nutrition-verifier.network.json"
+    }
+  ],
+  "actions": {
+    "module": "/src/verifier-actions.js",
+    "agentTools": [
+      "verify_allergen_matrix",
+      "estimate_macros"
+    ]
+  },
+  "peer_policy": {
+    "mode": "open",
+    "allowed_peers": [
+      "*"
+    ]
+  },
+  "sly_data_policy": {
+    "strip_credentials_on_peer_call": true,
+    "never_transmit_api_keys_to_backend": true,
+    "private_keys": [
+      "api_key",
+      "byok_token",
+      "otari_key"
+    ]
+  },
+  "inference": {
+    "default_mode": "deterministic_local",
+    "supported_byok_providers": [
+      "otari",
+      "openrouter",
+      "gemini",
+      "ollama"
+    ],
+    "default_model": "llama-3.1-8b-instant"
+  }
+}

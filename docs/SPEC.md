@@ -1,0 +1,291 @@
+# MasalaMesh — Locked Technical Specification (v1.0)
+
+This document freezes all HTTP API contracts, WWAW MVP Profile 0.3 schemas, Redis key layouts, and PostgreSQL table contracts for Phase 2 and Phase 3 implementation.
+
+---
+
+## 1. Dual-Mode Execution Model
+
+The browser agent runtime is the **single orchestrator** in both modes:
+
+- **Mode A (Default — Zero Friction):** Browser executes the `.network.json` graph and routes LLM inference calls to `POST /v1/agent/infer`. Backend handles rate limiting, prompt-injection defense, L1/L2 caching, 0-token off-topic guardrail, hybrid RAG, LLM failover (`Groq -> Gemini Flash -> deterministic menu card`), and 30-distinct-IP FAQ promotion.
+- **Mode B (Strict BYOK / Otari / Local Ollama):** Browser executes the identical `.network.json` graph, grounds facts from static public `/data/menu-corpus.json` (client-side BM25 + dietary facet filter), and calls the visitor's chosen LLM endpoint directly from the browser. API keys live strictly in browser memory / `sessionStorage` and are **never** transmitted to our backend or cross-origin peers (`sly_data_policy`).
+
+---
+
+## 2. Backend HTTP API Contracts
+
+Base URL (local cluster): `http://localhost:8080` (Nginx LB -> `api-1:8080`, `api-2:8080`).
+
+### 2.1 `POST /v1/agent/infer`
+
+Managed Mode A inference, caching, guardrail, and promotion gateway.
+
+**Request:**
+```json
+{
+  "query": "Is the Paneer Tikka safe for a nut-allergic Jain guest?",
+  "session_id": "sess_optional_client_uuid",
+  "agent_name": "masala_concierge",
+  "include_trace": true
+}
+```
+- `query` (string, required): 1–500 trimmed UTF-8 chars. Empty/nil/oversized -> HTTP `400` (`ErrInvalidRequest`).
+- `agent_name` (string, optional): Defaults to `"masala_concierge"`.
+
+**Response (`200 OK`):**
+```json
+{
+  "request_id": "req_01J...",
+  "replica_id": "api-1",
+  "answer": "Paneer Tikka is vegetarian, nut-free, and gluten-free, and can be prepared Jain-style (no onion, garlic, or root vegetables) on request.",
+  "cache_tier": "L1_EXACT",
+  "provider": "cache",
+  "degraded": false,
+  "corpus_version": 1,
+  "tokens_prompt": 0,
+  "tokens_completion": 0,
+  "tokens_saved": 420,
+  "latency_ms": 1.4,
+  "cluster_id": "cl_9f3a...",
+  "dietary_facets": ["jain_available", "nut_free"],
+  "dish_ids": ["paneer_tikka"],
+  "distinct_ip_progress": {
+    "current": 30,
+    "threshold": 30,
+    "promoted": true
+  },
+  "citations": ["dish:paneer_tikka", "policy:jain_prep_policy"]
+}
+```
+
+**Allowed `cache_tier` enum values:**
+- `L1_EXACT` — In-process LRU / promoted canonical hash hit (<2 ms, 0 tokens).
+- `L1_SEMANTIC` — In-process cosine `>= 0.96` AND exact `dietary_facets` + `dish_ids` match (<5 ms, 0 tokens).
+- `L2_REDIS` — Versioned Redis exact cache hit via single Lua script (<35 ms, 0 tokens).
+- `GUARDRAIL_REFUSAL` — Injection regex or (`max_cosine < 0.35` AND BM25 hits == 0) (<40 ms, 0 tokens, not promoted).
+- `LLM_LIVE` — Cache miss served by live LLM (Groq primary or Gemini Flash failover).
+- `CIRCUIT_FALLBACK` — Both LLM providers unavailable/open breaker; deterministic RAG menu card returned.
+
+**Errors:** `400` (`ErrInvalidRequest`), `429` (`ErrRateLimited`, includes `Retry-After` header).
+
+---
+
+### 2.2 `POST /v1/tools/search_menu`
+
+Deterministic structured menu filter used by WebMCP/MCP agents.
+
+**Request:**
+```json
+{
+  "query": "creamy paneer",
+  "dietary_facets": ["vegetarian", "gluten_free"],
+  "max_spice_level": 2,
+  "max_price_usd": 20.0
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "corpus_version": 1,
+  "matches": [
+    {
+      "dish_id": "paneer_tikka",
+      "name": "Paneer Tikka",
+      "price_usd": 14.95,
+      "spice_level": 2,
+      "allergens": ["dairy"],
+      "dietary_facets": ["vegetarian", "gluten_free", "nut_free", "halal", "jain_available"]
+    }
+  ]
+}
+```
+
+---
+
+### 2.3 `POST /v1/tools/check_dietary`
+
+Exact allergen and dietary compatibility check across one or more `dish_ids`.
+
+**Request:**
+```json
+{
+  "dish_ids": ["paneer_tikka", "malai_kofta"],
+  "avoid_allergens": ["nuts", "gluten"],
+  "require_facets": ["jain_available"]
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "corpus_version": 1,
+  "results": [
+    {
+      "dish_id": "paneer_tikka",
+      "safe": true,
+      "matched_allergens": [],
+      "missing_facets": [],
+      "notes": "Request Jain prep (no onion, garlic, or root vegetables)."
+    },
+    {
+      "dish_id": "malai_kofta",
+      "safe": false,
+      "matched_allergens": ["nuts", "gluten"],
+      "missing_facets": [],
+      "notes": "Contains cashews in gravy and wheat binding in kofta."
+    }
+  ]
+}
+```
+
+---
+
+### 2.4 `POST /v1/tools/reservations`
+
+Idempotent table booking backed by PostgreSQL unique `idempotency_key`.
+
+**Required Header:** `Idempotency-Key: <uuid-or-client-key>` (missing -> HTTP `400`).
+
+**Request:**
+```json
+{
+  "guest_name": "Aarav Patel",
+  "party_size": 4,
+  "slot_ts": "2027-01-10T19:00:00Z",
+  "dietary_notes": "1 guest nut-free Jain"
+}
+```
+
+**Response (`201 Created` on first write, `200 OK` with identical payload on duplicate key):**
+```json
+{
+  "reservation_id": "9f4b2c1a-...",
+  "idempotency_key": "idem_...",
+  "replayed": false,
+  "status": "CONFIRMED",
+  "guest_name": "Aarav Patel",
+  "party_size": 4,
+  "slot_ts": "2027-01-10T19:00:00Z",
+  "dietary_notes": "1 guest nut-free Jain"
+}
+```
+
+---
+
+### 2.5 `POST /v1/admin/corpus/invalidate`
+
+Bumps `corpus_meta.corpus_version` in Postgres, clears affected versioned entries, and publishes `EVICT:<new_version>` on Redis Pub/Sub. Protected by `X-Admin-Token` env secret (`ADMIN_TOKEN`).
+
+**Response (`200 OK`):**
+```json
+{
+  "previous_version": 1,
+  "corpus_version": 2,
+  "invalidated_faqs": 4,
+  "broadcast_channel": "channel:cache_events"
+}
+```
+
+---
+
+### 2.6 `POST /v1/demo/simulate`
+
+Triggers a synthetic 35-distinct-IP burst strictly against a **server-side allowlist** of 4 vetted prompts (`simulator_prompts` in `menu-corpus.json`).
+
+- Writes strictly under isolated `sim:` Redis keys (`sim:ipset:*`, `sim:salt:*`, `sim:queued:*`) — **never** mutates production `promoted_faqs`.
+- Guarded by a global mutex + 60-second cooldown (`429` if busy or cooling down).
+
+**Request:**
+```json
+{
+  "prompt_id": "sim_paneer_jain",
+  "synthetic_ips": 35
+}
+```
+- `prompt_id`: must be one of `sim_hours_sunday`, `sim_paneer_jain`, `sim_gluten_free`, `sim_spice_mild`.
+- `synthetic_ips`: clamped to `[5, 40]`, default `35`.
+
+**Response (`202 Accepted`):**
+```json
+{
+  "run_id": "sim_run_...",
+  "prompt_id": "sim_paneer_jain",
+  "query": "Is the Paneer Tikka safe for a nut-allergic Jain guest?",
+  "synthetic_ips": 35,
+  "isolated_namespace": "sim:",
+  "stream_hint": "/v1/telemetry/stream"
+}
+```
+
+---
+
+### 2.7 `GET /v1/telemetry/stream` (SSE)
+
+On-demand Server-Sent Events stream. Client opens **only** when the Telemetry Drawer is expanded.
+
+- **Concurrency caps:** Global max `50`, per-IP max `2` (excess -> HTTP `429`).
+- **Headers:** `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`, `X-Accel-Buffering: no`.
+- **Keepalive:** `:keepalive\n\n` every `20s`.
+- **Event payload (`event: telemetry`):**
+  ```json
+  {
+    "ts": "2026-12-21T23:55:00Z",
+    "replica_id": "api-1",
+    "type": "CACHE_HIT",
+    "cache_tier": "L1_EXACT",
+    "latency_ms": 1.2,
+    "tokens_saved": 420,
+    "distinct_ip_current": 30,
+    "distinct_ip_threshold": 30,
+    "promoted": true,
+    "simulated": false
+  }
+  ```
+
+---
+
+### 2.8 `GET /healthz` and `GET /metrics`
+
+- `GET /healthz` -> `200 OK` `{ "status": "ok", "replica_id": "api-1", "corpus_version": 1, "redis": "ok", "postgres": "ok", "l1_faqs": 12 }`. Used by frontend warm-up ping on mount.
+- `GET /metrics` -> Prometheus exposition format (`masalamesh_requests_total{tier=...}`, `masalamesh_latency_ms`, `masalamesh_tokens_saved_total`, `masalamesh_promotions_total`, `masalamesh_sse_clients`).
+
+---
+
+## 3. WWAW MVP Profile 0.3 Manifest & Peer Contract
+
+- **Flagship Manifest:** `/.well-known/agent-manifest.json`
+  - `schema_version: "0.3"`
+  - `networks`: points to `/agents/masala-mesh.network.json` (`front_agent: "masala_concierge"`).
+  - `actions.agentTools`: `["search_menu", "check_dietary", "create_reservation", "verify_nutrition_with_peer"]`.
+  - `peer_policy`: `{ "mode": "closed", "allowed_peers": ["https://peer-nutrition.masalamesh.dev", "http://localhost:4174"] }`.
+  - `sly_data_policy`: credentials/API keys strictly barred from cross-site peer calls.
+- **Peer Manifest:** `peer-nutrition-agent/public/.well-known/agent-manifest.json`
+  - Served with `Access-Control-Allow-Origin: *` via `_headers`.
+  - Exposes `nutrition_verifier` front agent with `verify_allergen_matrix` and `estimate_macros` tools.
+
+---
+
+## 4. Redis Key Schema
+
+| Key Pattern | Type | TTL | Purpose |
+| :--- | :--- | :--- | :--- |
+| `rl:{client_hmac}` | Hash (`tokens`, `ts`) | 60s | Token bucket state (updated inside `token_bucket_and_cache.lua`) |
+| `v{ver}:promoted:{canonical_hash}` | String (JSON) | 24h | Versioned L2 exact cache entry |
+| `salt:q:{cluster_id}` | String (hex CSPRNG) | 24h | Per-key salt sharing exact TTL with `ipset:q:{cluster_id}` |
+| `ipset:q:{cluster_id}` | Set (cap 31) | 24h | `sha1hex(salt:client_hmac)` unique IP tracker (no raw IPs) |
+| `queued:q:{cluster_id}` | String (`"1"`) | 24h | NX guard ensuring single `XADD` into `promo:stream` |
+| `promo:stream` | Stream (`MAXLEN ~ 10000`) | — | Durable promotion queue consumed via `XREADGROUP` |
+| `lock:sf:{canonical_hash}` | String (owner UUID) | 12s | Cross-replica singleflight NX lock (released via `lock_release.lua`) |
+| `channel:cache_events` | Pub/Sub | — | Latency hint only: `WARM:{cluster_id}` / `EVICT:{ver}` |
+| `sim:*` | Isolated mirror keys | 5m | Demo simulator namespace (never touches prod `promoted_faqs`) |
+
+---
+
+## 5. PostgreSQL Schema (`backend/migrations/001_init.sql`)
+
+- `corpus_meta`: singleton row (`id = 1`) holding active `corpus_version`.
+- `knowledge_chunks`: restaurant dishes & policies with generated `tsv` (`tsvector` + GIN index) and optional `embedding vector(384)`. No HNSW index below 10,000 rows.
+- `promoted_faqs`: durable FAQ store keyed by `cluster_id` with unique `canonical_hash`, `dietary_facets TEXT[]`, `dish_ids TEXT[]`, `source_chunk_ids TEXT[]`, `corpus_version INT`, `embedding vector(384)`, `distinct_ip_count INT`, `hit_count BIGINT`.
+- `reservations`: transactional table bookings with unique `idempotency_key` and `party_size BETWEEN 1 AND 20` check constraint.

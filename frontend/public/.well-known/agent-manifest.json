@@ -1,0 +1,55 @@
+{
+  "schema_version": "0.3",
+  "site_name": "MasalaMesh Kitchen",
+  "site_description": "Open Agentic Web Indian restaurant featuring a dual-mode browser agent runtime, federated nutrition verification, and a Go distributed cache gateway.",
+  "networks": [
+    {
+      "name": "masala_mesh",
+      "front_agent": "masala_concierge",
+      "description": "Multi-agent restaurant concierge handling menu discovery, dietary/allergen safety, peer nutrition verification, and idempotent reservations.",
+      "network_json": "/agents/masala-mesh.network.json"
+    }
+  ],
+  "actions": {
+    "module": "/src/runtime/site-actions.ts",
+    "agentTools": [
+      "search_menu",
+      "check_dietary",
+      "create_reservation",
+      "verify_nutrition_with_peer"
+    ]
+  },
+  "peer_policy": {
+    "mode": "closed",
+    "allowed_peers": [
+      "https://peer-nutrition.masalamesh.dev",
+      "http://localhost:4174"
+    ]
+  },
+  "sly_data_policy": {
+    "strip_credentials_on_peer_call": true,
+    "never_transmit_api_keys_to_backend": true,
+    "private_keys": [
+      "api_key",
+      "byok_token",
+      "otari_key",
+      "session_secret"
+    ]
+  },
+  "inference": {
+    "default_mode": "managed_gateway",
+    "managed_gateway_url": "/v1/agent/infer",
+    "supported_byok_providers": [
+      "otari",
+      "openrouter",
+      "gemini",
+      "groq",
+      "ollama"
+    ],
+    "default_model": "llama-3.1-8b-instant"
+  },
+  "corpus": {
+    "static_url": "/data/menu-corpus.json",
+    "version": 1
+  }
+}

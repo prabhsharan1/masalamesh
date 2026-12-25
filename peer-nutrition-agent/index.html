@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NutriVerify Peer Agent — WWAW MVP 0.3</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1419;
+        --panel: #161e26;
+        --border: #263442;
+        --accent: #34d399;
+        --text: #f3f6f8;
+        --muted: #94a3b8;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+        background: radial-gradient(circle at top right, #132a24, var(--bg) 55%);
+        color: var(--text);
+        min-height: 100vh;
+        padding: 32px 20px;
+      }
+      .shell { max-width: 920px; margin: 0 auto; }
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        background: rgba(52, 211, 153, 0.14);
+        color: var(--accent);
+        border: 1px solid rgba(52, 211, 153, 0.35);
+      }
+      h1 { margin: 12px 0 8px; font-size: 28px; }
+      p { color: var(--muted); line-height: 1.5; margin: 0 0 20px; }
+      .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 18px;
+      }
+      .card h2 { font-size: 15px; margin: 0 0 10px; color: var(--accent); }
+      pre {
+        margin: 0;
+        background: #0a0f14;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+        font-size: 12px;
+        overflow-x: auto;
+        color: #cbd5e1;
+      }
+      button {
+        background: var(--accent);
+        color: #052e16;
+        border: none;
+        border-radius: 8px;
+        padding: 8px 14px;
+        font-weight: 700;
+        cursor: pointer;
+        margin-right: 8px;
+        margin-bottom: 10px;
+      }
+      button.secondary {
+        background: #1f2937;
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+      .links a { color: var(--accent); margin-right: 14px; font-size: 13px; text-decoration: none; }
+      .links a:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="shell"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
