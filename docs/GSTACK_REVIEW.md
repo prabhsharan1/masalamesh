@@ -114,7 +114,7 @@ All 6 dimensions converged. Every P0/P1 finding folded into Phase 1 specs below.
 
 ## Section 1: Architecture Review
 
-### System Architecture (Locked Phase 1)
+### System Architecture (Locked Phase 1; Phase 5 consolidated static origins onto Render Static Sites via `render.yaml`)
 
 ```text
 +-----------------------------------------------------------------------+
@@ -314,8 +314,8 @@ Zero false semantic cache hits allowed.
 - Hosting any LLM weights on Render.
 
 ## What Already Exists
-- Local `codebase-memory-mcp` binary at `/Users/prabh/.local/bin/codebase-memory-mcp` (wired via `.mcp.json`).
-- Local `gstack` skill suite at `/Users/prabh/.agents/skills/gstack/` (wired via `AGENTS.md`).
+- Local `codebase-memory-mcp` binary at `~/.local/bin/codebase-memory-mcp` (wired via `.mcp.json`).
+- Local `gstack` skill suite at `~/.agents/skills/gstack/` (wired via `AGENTS.md`).
 - Local toolchain verified: Go `1.26.5 darwin/arm64`, Node `v23.11.0`, Git `2.54.0`.
 
 ---
@@ -430,12 +430,12 @@ Stated plainly so the report above is not read as more than it is:
 
 - **The gstack skills were applied as checklists, not executed as pipelines.** I read the `/plan-ceo-review`, `/plan-eng-review`, `/review` and `/cso` skill files and applied their criteria, plus one independent subagent review of the original plan. The gstack helper binaries (`gstack-review-log`, `gstack-review-read`, ...) are not installed, the interactive AskUserQuestion gates were not run, and no review-log entries exist. The "CEO/Eng Review" rows below mean *criteria applied*, not *tool-certified*.
 - **A second independent code review was attempted before Phase 5 and did not complete** (subagent hit a provider usage limit). The Phase 2-4 code therefore had only my own review plus tests; the three bugs above were found by tracing the code by hand, which suggests more may remain.
-- **Docker was never available in this environment.** `backend/Dockerfile`, `docker-compose.yml` and `infra/nginx.conf` have never been built or run. The 2-replica story is proven only by unit/integration tests against `miniredis`, not against real Redis, real Postgres, or two live processes.
-- **`PostgresStore` has never run against a real Postgres.** The SQL (including `embedding::text` round-tripping, `TEXT[]` scanning and the new conditional upsert) is untested; `MemoryStore` is what the tests exercise. Treat the first run against Neon as a test.
-- **No visual browser QA.** Chrome remote debugging was unavailable. Live checks were HTTP-level (Vite proxy, CORS, SSE, idempotency), not rendered-UI checks.
-- **Mode A promotion needs an LLM key.** With neither `GROQ_API_KEY` nor `GEMINI_API_KEY` set, `router.Generate` returns the non-promotable menu-card fallback, so real traffic never reaches the 30-IP promotion path (only the isolated simulator does). Deployed demos need at least one key.
+- **Docker Compose multi-replica not yet run locally.** `backend/Dockerfile` is now built and live on Render (`masalamesh-api.onrender.com`), serving `GET /healthz` with `"postgres":"ok"` and `"redis":"ok"` against real Neon PostgreSQL (`pgvector`) and real Upstash Redis (TLS). Local 2-replica `docker-compose.yml` (`api-1` + `api-2` + Nginx) has not been executed because Docker is unavailable in this sandbox.
+- **`PostgresStore` connected live on Neon; write paths pending full smoke test.** Initial connection, ping, and `knowledge_chunks` seed succeeded live on Render (`"postgres":"ok"`). End-to-end reservation replay and real-traffic `promoted_faqs` upsert should be confirmed during the live UI smoke test.
+- **No automated visual browser QA.** Chrome remote debugging was unavailable. Design and QA checklists were audited manually against component/CSS source and fixed before deploy; live checks should also be eyeballed in Chrome.
+- **Mode A promotion needs an LLM key.** With neither `GROQ_API_KEY` nor `GEMINI_API_KEY` set, `router.Generate` returns the non-promotable menu-card fallback, so real traffic never reaches the 30-IP promotion path (only the isolated simulator does). Render is configured with both `GROQ_API_KEY` and `GEMINI_API_KEY`.
 - **Benchmarks are loopback-only** on an M4 Pro and exclude WAN latency to Render/Upstash/Neon.
-- **Repo prep committed on `main` (live cloud deploy pending).** Phases 0–5 repo artifacts (`render.yaml`, `.env.example`, `README.md`, `docs/DEVPOST_SUBMISSION.md`, UI redesign, unified router, reservation validation, and QA fixes) are committed cleanly on `main`. Live Neon/Upstash/Render deployment and post-deploy smoke tests remain pending user execution.
+- **Repo pushed to GitHub & deployed via Render Blueprint.** Backend `/healthz` is live with Neon `pgvector` and Upstash Redis TLS; final end-to-end live UI smoke test and video recording remain for `T12`.
 
 ## GSTACK REVIEW REPORT
 

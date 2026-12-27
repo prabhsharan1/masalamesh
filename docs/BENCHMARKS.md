@@ -47,5 +47,5 @@ cd backend && go test -v -run=TestLatencyPercentilesReport ./internal/api
 | **Upstash Redis Commands** | 500,000 / mo | L1 hit: **0 cmds** · L1 miss / L2 check: **1 `EVALSHA`** · Miss + promotion track: **+1 `EVALSHA`** | ~250k+ misses/mo |
 | **Upstash Connections** | Strict cap | Single multiplexed `go-redis` pool + 1 Pub/Sub hint listener (optional) | Well within cap |
 | **Neon Postgres Cold Start** | 5-min sleep (1–3s wake) | Exact scan (<1k rows, no HNSW cold-index penalty) + `/healthz` mount ping + static menu fallback | Transparent to user |
-| **Frontend Bundle (`dist/`)** | Cloudflare Pages | JS `293.4 kB` (`88.67 kB` gzip) · CSS `41.6 kB` (`7.49 kB` gzip) | < 50 ms TTFB |
-| **Peer Origin (`dist/`)** | Cloudflare Pages | JS `3.31 kB` (`1.51 kB` gzip) · Pure ESM tool module `4.51 kB` | < 50 ms TTFB |
+| **Frontend Bundle (`dist/`)** | Render Static Site *(or Cloudflare Pages / Netlify)* | JS `322.09 kB` (`96.29 kB` gzip) · CSS `43.92 kB` (`8.80 kB` gzip) | Always-on static edge |
+| **Peer Origin (`dist/`)** | Render Static Site *(or Cloudflare Pages / Netlify)* | JS `3.31 kB` (`1.51 kB` gzip) · Pure ESM tool module `4.51 kB` | Always-on static edge |

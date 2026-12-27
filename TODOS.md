@@ -17,8 +17,8 @@ Structured following gstack's TODOS format. Every deferred item records context,
 - **Why:** Eliminates Render RAM constraints and Ollama `OLLAMA_ORIGINS` setup friction for fully offline, zero-key browser inference.
 - **Pros:** Strong privacy story and visually impressive in open-agentic demos.
 - **Cons:** First-load model weight download (800 MB–1.5 GB), inconsistent Safari/mobile WebGPU support, and slower first token than Groq/Gemini Flash.
-- **Context:** Rejected Render-hosted local models early due to 512 MB RAM OOMs. Mode B already supports Otari, OpenRouter, Gemini, and local Ollama.
-- **Depends on / blocked by:** Phase 3 frontend provider interface (`InferenceProvider`).
+- **Context:** Rejected Render-hosted local models early due to 512 MB RAM OOMs. Mode B already supports OpenAI / Custom Router, Otari, OpenRouter, Gemini, Groq, and local Ollama.
+- **Depends on / blocked by:** Frontend BYOK provider presets (`frontend/src/runtime/byok-providers.ts`).
 
 ## T-TODO-3: `pgvector` HNSW Index Migration at Scale (>10,000 Rows)
 - **What:** Add a migration creating `USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64)` on `knowledge_chunks` and `promoted_faqs`.

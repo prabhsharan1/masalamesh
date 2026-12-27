@@ -6,6 +6,7 @@ Built for the **Cognizant Open Agentic Web Challenge** (deadline January 11, 202
 
 - **Single user-facing URL:** Visitors browse the menu, reserve tables, chat with **Ask Our Host**, and trigger cross-origin allergen verification — all from one site.
 - **Revealable X-Ray:** Toggle **Inspect Engine** in the header to expose WWAW manifests, live cache-tier latency badges, `Idempotency-Key` booking replays, and the on-demand SSE Telemetry Drawer with an isolated 35-IP burst simulator.
+- **Live Cloud Stack:** Deployed via one [render.yaml](render.yaml) Blueprint backed by **Neon PostgreSQL (`pgvector`)** and **Upstash Redis (TLS)**. Backend health endpoint `https://masalamesh-api.onrender.com/healthz` is verified live (`"postgres":"ok"`, `"redis":"ok"`, `"replica_id":"render-api-1"`).
 
 ---
 
@@ -103,9 +104,9 @@ npm run dev
 
 ```bash
 npm run validate      # WWAW 0.3 manifests, networks, headers & corpus
-npm test              # tsc --noEmit + Vitest (20+ tests)
+npm test              # tsc --noEmit + Vitest (21 tests)
 npm run build         # Production bundles for frontend + peer
-cd backend && go test -race -count=1 ./...
+cd backend && go test -race -count=1 ./...   # All 8 Go packages under -race
 ```
 
 ### 3. Multi-Replica Cluster (Docker Compose)
@@ -136,13 +137,16 @@ See [.env.example](.env.example) for all environment variables.
 
 ---
 
-## Honest Verification Boundaries
+## Verification & Testing Status
 
-Local tests, benchmarks, and multi-origin wire checks are green, and pre-Phase-5 bugs found by manual audit are fixed with regression tests. See **Verification Boundaries** in [docs/GSTACK_REVIEW.md](docs/GSTACK_REVIEW.md) for what is still unproven before your first cloud/Docker run (Docker build, real Postgres `PostgresStore`, real multi-replica Redis, rendered-UI Chrome QA).
+- **Verified locally:** WWAW MVP 0.3 manifest/corpus validator, `tsc --noEmit` (0 errors), Vitest **21/21 passing**, `go vet`, `gofmt`, and **8/8 Go test packages passing with `-race`**, plus Apple M4 Pro loopback benchmarks and 0 production npm vulnerabilities.
+- **Verified live on cloud:** `backend/Dockerfile` built and running on Render (`masalamesh-api.onrender.com/healthz` returning `"postgres":"ok"` on Neon `pgvector` and `"redis":"ok"` on Upstash Redis TLS).
+- **Scoped for local/manual runs:** 2-replica Docker Compose cluster (`api-1`, `api-2`, Nginx LB), Google Colab Pro GPU harness, and rendered-UI visual walkthrough in Chrome. See **Verification Boundaries** in [docs/GSTACK_REVIEW.md](docs/GSTACK_REVIEW.md) for full details.
 
 ## Key Docs
 
 - [docs/SPEC.md](docs/SPEC.md) — Locked API contracts, Lua key schema, and Postgres schema
-- [docs/GSTACK_REVIEW.md](docs/GSTACK_REVIEW.md) — Architecture review, P0/P1 invariants, security audit, and task log
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md) — Go micro-benchmarks, percentiles, and free-tier budget
 - [docs/DEVPOST_SUBMISSION.md](docs/DEVPOST_SUBMISSION.md) — Hackathon writeup and `<2 min` demo video script
+- [docs/GSTACK_REVIEW.md](docs/GSTACK_REVIEW.md) — Architecture review, P0/P1 invariants, security audit, and task log
+- [TODOS.md](TODOS.md) — Deferred post-hackathon engineering roadmap

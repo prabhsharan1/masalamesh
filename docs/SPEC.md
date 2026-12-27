@@ -1,15 +1,15 @@
 # MasalaMesh — Locked Technical Specification (v1.0)
 
-This document freezes all HTTP API contracts, WWAW MVP Profile 0.3 schemas, Redis key layouts, and PostgreSQL table contracts for Phase 2 and Phase 3 implementation.
+This document freezes all HTTP API contracts, WWAW MVP Profile 0.3 schemas, Redis key layouts, and PostgreSQL table contracts implemented across the MasalaMesh Go gateway, flagship WWAW frontend, and cross-origin peer verifier.
 
 ---
 
 ## 1. Dual-Mode Execution Model
 
-The browser agent runtime is the **single orchestrator** in both modes:
+The browser agent runtime is the **single orchestrator** in both modes, exposed through one unified **LLM / Router** selector inside **Ask Our Host → BYOK / router settings**:
 
-- **Mode A (Default — Zero Friction):** Browser executes the `.network.json` graph and routes LLM inference calls to `POST /v1/agent/infer`. Backend handles rate limiting, prompt-injection defense, L1/L2 caching, 0-token off-topic guardrail, hybrid RAG, LLM failover (`Groq -> Gemini Flash -> deterministic menu card`), and 30-distinct-IP FAQ promotion.
-- **Mode B (Strict BYOK / Otari / Local Ollama):** Browser executes the identical `.network.json` graph, grounds facts from static public `/data/menu-corpus.json` (client-side BM25 + dietary facet filter), and calls the visitor's chosen LLM endpoint directly from the browser. API keys live strictly in browser memory / `sessionStorage` and are **never** transmitted to our backend or cross-origin peers (`sly_data_policy`).
+- **Managed Gateway (Mode A, default — zero keys):** Browser executes the `.network.json` graph and routes LLM inference calls to `POST /v1/agent/infer`. Backend handles rate limiting, prompt-injection defense, L1/L2 caching, 0-token off-topic guardrail, hybrid RAG, LLM failover (`Groq -> Gemini Flash -> deterministic menu card`), and 30-distinct-IP FAQ promotion.
+- **Browser-Direct BYOK / Local (Mode B):** Browser executes the identical `.network.json` graph, grounds facts from static public `/data/menu-corpus.json` (client-side BM25 + dietary facet filter), and calls the visitor's chosen LLM endpoint directly (**OpenAI / Custom Router**, **Mozilla Otari**, **OpenRouter**, **Google Gemini**, **Groq Cloud**, or **Local Ollama**). API keys live strictly in browser memory / `sessionStorage` and are **never** transmitted to our backend or cross-origin peers (`sly_data_policy`).
 
 ---
 
@@ -148,6 +148,14 @@ Idempotent table booking backed by PostgreSQL unique `idempotency_key`.
 
 **Required Header:** `Idempotency-Key: <uuid-or-client-key>` (missing -> HTTP `400`).
 
+**Validation Rules (enforced on both frontend and Go backend):**
+- Rejects past dates and past seating times (`400 Bad Request`, `"reservation date and time cannot be in the past"`).
+- Enforces day-of-week dining hours in the submitted RFC3339 timestamp's offset (persisted as UTC):
+  - **Mon–Thu:** `11:30 AM – 10:00 PM`
+  - **Fri–Sat:** `11:30 AM – 11:00 PM`
+  - **Sunday:** `12:00 PM – 9:30 PM`
+  (outside hours -> `400 Bad Request`).
+
 **Request:**
 ```json
 {
@@ -259,7 +267,8 @@ On-demand Server-Sent Events stream. Client opens **only** when the Telemetry Dr
   - `schema_version: "0.3"`
   - `networks`: points to `/agents/masala-mesh.network.json` (`front_agent: "masala_concierge"`).
   - `actions.agentTools`: `["search_menu", "check_dietary", "create_reservation", "verify_nutrition_with_peer"]`.
-  - `peer_policy`: `{ "mode": "closed", "allowed_peers": ["https://peer-nutrition.masalamesh.dev", "http://localhost:4174"] }`.
+  - `peer_policy`: `{ "mode": "closed", "allowed_peers": ["https://masalamesh-peer.onrender.com", "https://peer-nutrition.masalamesh.dev", "http://localhost:4174"] }`.
+  - Same-origin module confinement: `resolveSameOrigin` rejects any peer manifest `actions.module` or `network_json` URL resolving outside the allowlisted peer origin.
   - `sly_data_policy`: credentials/API keys strictly barred from cross-site peer calls.
 - **Peer Manifest:** `peer-nutrition-agent/public/.well-known/agent-manifest.json`
   - Served with `Access-Control-Allow-Origin: *` via `_headers`.
@@ -273,9 +282,9 @@ On-demand Server-Sent Events stream. Client opens **only** when the Telemetry Dr
 | :--- | :--- | :--- | :--- |
 | `rl:{client_hmac}` | Hash (`tokens`, `ts`) | 60s | Token bucket state (updated inside `token_bucket_and_cache.lua`) |
 | `v{ver}:promoted:{canonical_hash}` | String (JSON) | 24h | Versioned L2 exact cache entry |
-| `salt:q:{cluster_id}` | String (hex CSPRNG) | 24h | Per-key salt sharing exact TTL with `ipset:q:{cluster_id}` |
-| `ipset:q:{cluster_id}` | Set (cap 31) | 24h | `sha1hex(salt:client_hmac)` unique IP tracker (no raw IPs) |
-| `queued:q:{cluster_id}` | String (`"1"`) | 24h | NX guard ensuring single `XADD` into `promo:stream` |
+| `salt:q:{cluster_id}:v{ver}` | String (hex CSPRNG) | 24h | Version-scoped per-key salt sharing exact TTL with `ipset:q:{cluster_id}:v{ver}` |
+| `ipset:q:{cluster_id}:v{ver}` | Set (cap 31) | 24h | `sha1hex(salt:client_hmac)` unique IP tracker (no raw IPs) |
+| `queued:q:{cluster_id}:v{ver}` | String (`"1"`) | 24h | NX guard ensuring single `XADD` into `promo:stream` per corpus version |
 | `promo:stream` | Stream (`MAXLEN ~ 10000`) | — | Durable promotion queue consumed via `XREADGROUP` |
 | `lock:sf:{canonical_hash}` | String (owner UUID) | 12s | Cross-replica singleflight NX lock (released via `lock_release.lua`) |
 | `channel:cache_events` | Pub/Sub | — | Latency hint only: `WARM:{cluster_id}` / `EVICT:{ver}` |
@@ -287,5 +296,5 @@ On-demand Server-Sent Events stream. Client opens **only** when the Telemetry Dr
 
 - `corpus_meta`: singleton row (`id = 1`) holding active `corpus_version`.
 - `knowledge_chunks`: restaurant dishes & policies with generated `tsv` (`tsvector` + GIN index) and optional `embedding vector(384)`. No HNSW index below 10,000 rows.
-- `promoted_faqs`: durable FAQ store keyed by `cluster_id` with unique `canonical_hash`, `dietary_facets TEXT[]`, `dish_ids TEXT[]`, `source_chunk_ids TEXT[]`, `corpus_version INT`, `embedding vector(384)`, `distinct_ip_count INT`, `hit_count BIGINT`.
+- `promoted_faqs`: durable FAQ store keyed by `cluster_id` with unique `canonical_hash`, `dietary_facets TEXT[]`, `dish_ids TEXT[]`, `source_chunk_ids TEXT[]`, `corpus_version INT`, `embedding vector(384)`, `distinct_ip_count INT`, `hit_count BIGINT`. Uses conditional upsert (`ON CONFLICT (cluster_id) DO UPDATE ... WHERE old.corpus_version < new.corpus_version`) so re-promotion works cleanly after corpus invalidation.
 - `reservations`: transactional table bookings with unique `idempotency_key` and `party_size BETWEEN 1 AND 20` check constraint.

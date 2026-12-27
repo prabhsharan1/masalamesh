@@ -43,10 +43,10 @@ Most restaurant chatbots burn expensive LLM tokens answering the same opening-ho
 - Separating diner UX from engineering telemetry makes both audiences happier — diners aren't overwhelmed, and judges get live proof in one click.
 
 ### What's next
-- Post-promotion HyperLogLog unique-reach analytics (`T-TODO-1`).
-- Optional browser WebLLM (WebGPU) provider for zero-download local inference (`T-TODO-2`).
-- `pgvector` HNSW migration once promoted FAQs exceed 10,000 rows (`T-TODO-3`).
-- Multi-region active-active Redis and Postgres read replicas (`T-TODO-4`).
+- Post-promotion HyperLogLog unique-reach analytics for high-traffic FAQs.
+- Optional browser WebLLM (WebGPU) provider for zero-download local inference.
+- `pgvector` HNSW index migration once promoted FAQs exceed 10,000 rows.
+- Multi-region active-active Redis and Postgres read replicas.
 
 ### Built with
 `go`, `react`, `typescript`, `vite`, `tailwindcss`, `redis`, `lua`, `postgresql`, `pgvector`, `docker`, `nginx`, `render`, `neon`, `upstash`, `groq`, `gemini`, `wwaw`
