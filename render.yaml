@@ -60,10 +60,22 @@ services:
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     envVars:
+      # Empty base URL uses same-origin rewrite routes below so browser content
+      # blockers never block cross-subdomain API or SSE calls.
       - key: VITE_API_BASE_URL
-        value: https://masalamesh-api.onrender.com
+        value: ""
       - key: VITE_PEER_AGENT_URL
         value: https://masalamesh-peer.onrender.com
+    routes:
+      - type: rewrite
+        source: /v1/*
+        destination: https://masalamesh-api.onrender.com/v1/*
+      - type: rewrite
+        source: /healthz
+        destination: https://masalamesh-api.onrender.com/healthz
+      - type: rewrite
+        source: /metrics
+        destination: https://masalamesh-api.onrender.com/metrics
     headers:
       - path: /*
         name: X-Content-Type-Options
