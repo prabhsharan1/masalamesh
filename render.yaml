@@ -29,10 +29,7 @@ services:
       - key: TRUSTED_PROXY_HOPS
         value: "1"
       - key: ALLOWED_ORIGINS
-        fromService:
-          type: web
-          name: masalamesh
-          property: host
+        value: https://masalamesh.onrender.com
 
   # 2. Independent Cross-Origin Peer Nutrition & Allergen Verifier (WWAW MVP 0.3)
   - type: web
@@ -64,15 +61,9 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_BASE_URL
-        fromService:
-          type: web
-          name: masalamesh-api
-          property: host
+        value: https://masalamesh-api.onrender.com
       - key: VITE_PEER_AGENT_URL
-        fromService:
-          type: web
-          name: masalamesh-peer
-          property: host
+        value: https://masalamesh-peer.onrender.com
     headers:
       - path: /*
         name: X-Content-Type-Options

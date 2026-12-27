@@ -100,11 +100,11 @@ export default function App() {
     };
   }, []);
 
-  // Warm-up ping on mount with one automatic retry after 6s for Render cold starts.
+  // Warm-up ping on mount with 60s timeout (Render free tier cold start) + 1 retry after 6s.
   const checkHealth = useCallback((isRetry = false) => {
     setHealth((prev) => (prev.status === "ready" ? prev : { status: "warming" }));
     const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 8000);
+    const timer = window.setTimeout(() => ctrl.abort(), 60000);
     fetch(`${API_BASE}/healthz`, { signal: ctrl.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("unhealthy");
