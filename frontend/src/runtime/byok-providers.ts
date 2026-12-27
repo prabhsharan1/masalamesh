@@ -16,15 +16,23 @@ export const BYOK_PRESETS: Record<BYOKProviderID, ProviderPreset> = {
     id: "otari",
     label: "Mozilla Otari",
     defaultModel: "openai/gpt-4o-mini",
-    defaultBaseUrl: "https://api.otari.ai/v1/chat/completions",
+    defaultBaseUrl: "https://api.otari.ai/v1",
     requiresKey: true,
     note: "Open-source LLM router recommended by the Open Agentic Web Challenge.",
+  },
+  openai: {
+    id: "openai",
+    label: "OpenAI / Custom Router",
+    defaultModel: "gpt-4o-mini",
+    defaultBaseUrl: "https://api.openai.com/v1",
+    requiresKey: true,
+    note: "Any OpenAI-compatible router URL that allows browser CORS.",
   },
   openrouter: {
     id: "openrouter",
     label: "OpenRouter",
     defaultModel: "meta-llama/llama-3.1-8b-instruct:free",
-    defaultBaseUrl: "https://openrouter.ai/api/v1/chat/completions",
+    defaultBaseUrl: "https://openrouter.ai/api/v1",
     requiresKey: true,
     note: "Supports CORS direct from browsers with free-tier open models.",
   },
@@ -40,7 +48,7 @@ export const BYOK_PRESETS: Record<BYOKProviderID, ProviderPreset> = {
     id: "groq",
     label: "Groq Cloud",
     defaultModel: "llama-3.1-8b-instant",
-    defaultBaseUrl: "https://api.groq.com/openai/v1/chat/completions",
+    defaultBaseUrl: "https://api.groq.com/openai/v1",
     requiresKey: true,
     note: "Ultra-low-latency direct browser inference.",
   },
@@ -53,6 +61,38 @@ export const BYOK_PRESETS: Record<BYOKProviderID, ProviderPreset> = {
     note: "100% local on your machine. Requires OLLAMA_ORIGINS=\"*\" for HTTPS sites.",
   },
 };
+
+function assertHttpBaseUrl(rawBaseUrl: string): string {
+  const cleaned = rawBaseUrl.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(cleaned)) {
+    throw new Error("Router base URL must start with http:// or https://.");
+  }
+  return cleaned;
+}
+
+/**
+ * Normalizes an OpenAI-compatible router base URL (e.g. https://api.openai.com/v1)
+ * to its /chat/completions endpoint while preserving full endpoint URLs.
+ */
+export function resolveOpenAIChatEndpoint(rawBaseUrl: string): string {
+  const cleaned = assertHttpBaseUrl(rawBaseUrl);
+  if (/\/chat\/completions$/i.test(cleaned)) {
+    return cleaned;
+  }
+  return `${cleaned}/chat/completions`;
+}
+
+/**
+ * Normalizes a local Ollama base URL (e.g. http://localhost:11434)
+ * to /api/chat while preserving explicit /api/chat or /chat/completions URLs.
+ */
+export function resolveOllamaEndpoint(rawBaseUrl: string): string {
+  const cleaned = assertHttpBaseUrl(rawBaseUrl);
+  if (/\/(api\/chat|chat\/completions)$/i.test(cleaned)) {
+    return cleaned;
+  }
+  return `${cleaned}/api/chat`;
+}
 
 /**
  * Loads BYOK API key from sessionStorage ONLY (never localStorage, never cookies).
@@ -130,7 +170,8 @@ export async function callBYOKProvider(
 
   try {
     if (config.provider === "ollama") {
-      const res = await fetch(endpoint, {
+      const url = resolveOllamaEndpoint(endpoint);
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -152,7 +193,7 @@ export async function callBYOKProvider(
     }
 
     if (config.provider === "gemini") {
-      const url = `${endpoint.replace(/\/+$/, "")}/${encodeURIComponent(model)}:generateContent`;
+      const url = `${assertHttpBaseUrl(endpoint)}/${encodeURIComponent(model)}:generateContent`;
       const res = await fetch(url, {
         method: "POST",
         headers: {
@@ -174,8 +215,9 @@ export async function callBYOKProvider(
       return { text, providerLabel: `gemini:${model}`, latencyMs: performance.now() - start };
     }
 
-    // OpenAI-compatible path: Otari, OpenRouter, Groq
-    const res = await fetch(endpoint, {
+    // OpenAI-compatible path: Otari, OpenAI / Custom Router, OpenRouter, Groq
+    const url = resolveOpenAIChatEndpoint(endpoint);
+    const res = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

@@ -1,0 +1,112 @@
+# MasalaMesh — Render Blueprint (3 services: Go API + Flagship UI + Peer Agent)
+# External free-tier databases: Neon PostgreSQL (pgvector) + Upstash Redis (TLS).
+# See README.md for the step-by-step deploy guide.
+
+services:
+  # 1. Go 1.26 Distributed Inference, Multi-Tier Cache & 30-IP Promotion Gateway
+  - type: web
+    name: masalamesh-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: IP_HMAC_PEPPER
+        generateValue: true
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: REPLICA_ID
+        value: render-api-1
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: ALLOWED_ORIGINS
+        fromService:
+          type: web
+          name: masalamesh
+          property: host
+
+  # 2. Independent Cross-Origin Peer Nutrition & Allergen Verifier (WWAW MVP 0.3)
+  - type: web
+    name: masalamesh-peer
+    runtime: static
+    rootDir: peer-nutrition-agent
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    headers:
+      - path: /*
+        name: Access-Control-Allow-Origin
+        value: "*"
+      - path: /*
+        name: Access-Control-Allow-Methods
+        value: "GET, POST, OPTIONS"
+      - path: /*
+        name: Access-Control-Allow-Headers
+        value: Content-Type
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+
+  # 3. Flagship Restaurant UI + Browser-First WWAW Runtime (always-on static origin)
+  - type: web
+    name: masalamesh
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: masalamesh-api
+          property: host
+      - key: VITE_PEER_AGENT_URL
+        fromService:
+          type: web
+          name: masalamesh-peer
+          property: host
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /.well-known/*
+        name: Access-Control-Allow-Origin
+        value: "*"
+      - path: /.well-known/*
+        name: Access-Control-Allow-Methods
+        value: "GET, OPTIONS"
+      - path: /.well-known/*
+        name: Access-Control-Allow-Headers
+        value: Content-Type
+      - path: /agents/*
+        name: Access-Control-Allow-Origin
+        value: "*"
+      - path: /agents/*
+        name: Access-Control-Allow-Methods
+        value: "GET, OPTIONS"
+      - path: /agents/*
+        name: Access-Control-Allow-Headers
+        value: Content-Type
+      - path: /data/*
+        name: Access-Control-Allow-Origin
+        value: "*"
+      - path: /data/*
+        name: Access-Control-Allow-Methods
+        value: "GET, OPTIONS"
+      - path: /data/*
+        name: Access-Control-Allow-Headers
+        value: Content-Type

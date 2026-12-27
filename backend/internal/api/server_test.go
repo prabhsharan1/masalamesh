@@ -184,6 +184,69 @@ func TestReservations_30ConcurrentDuplicateIdempotencyKeys(t *testing.T) {
 	}
 }
 
+func TestReservations_RejectsOutsideOperatingHours(t *testing.T) {
+	env := newTestEnv(t)
+	cases := []struct {
+		name     string
+		key      string
+		slotTS   string
+		wantCode int
+	}{
+		{"sunday before open", "idem-sun-early", "2027-01-10T11:30:00Z", http.StatusBadRequest},
+		{"sunday after close", "idem-sun-late", "2027-01-10T22:00:00Z", http.StatusBadRequest},
+		{"friday late valid", "idem-fri-ok", "2027-01-08T22:45:00Z", http.StatusCreated},
+		{"monday before open", "idem-mon-early", "2027-01-11T10:00:00Z", http.StatusBadRequest},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := fmt.Sprintf(`{"guest_name":"Aarav Patel","party_size":2,"slot_ts":%q,"dietary_notes":""}`, tc.slotTS)
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/v1/tools/reservations", bytes.NewBufferString(body))
+			req.Header.Set("Idempotency-Key", tc.key)
+			env.handler.ServeHTTP(rec, req)
+			if rec.Code != tc.wantCode {
+				t.Fatalf("slot %s: expected %d, got %d body=%s", tc.slotTS, tc.wantCode, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestReservations_RejectsPastDateAndTime(t *testing.T) {
+	env := newTestEnv(t)
+	yesterday := time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02") + "T19:00:00Z"
+	oneHourAgo := time.Now().UTC().Add(-1 * time.Hour).Format(time.RFC3339)
+	tomorrowOffset := time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02") + "T20:30:00-05:00"
+
+	cases := []struct {
+		name     string
+		key      string
+		slotTS   string
+		wantCode int
+		wantSub  string
+	}{
+		{"yesterday evening", "idem-past-day", yesterday, http.StatusBadRequest, "past"},
+		{"one hour ago", "idem-past-hour", oneHourAgo, http.StatusBadRequest, "past"},
+		{"tomorrow local offset 20:30-05:00", "idem-future-offset", tomorrowOffset, http.StatusCreated, ""},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := fmt.Sprintf(`{"guest_name":"Aarav Patel","party_size":2,"slot_ts":%q,"dietary_notes":""}`, tc.slotTS)
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/v1/tools/reservations", bytes.NewBufferString(body))
+			req.Header.Set("Idempotency-Key", tc.key)
+			env.handler.ServeHTTP(rec, req)
+			if rec.Code != tc.wantCode {
+				t.Fatalf("slot %s: expected %d, got %d body=%s", tc.slotTS, tc.wantCode, rec.Code, rec.Body.String())
+			}
+			if tc.wantSub != "" && !strings.Contains(strings.ToLower(rec.Body.String()), tc.wantSub) {
+				t.Fatalf("slot %s: expected body to contain %q, got %s", tc.slotTS, tc.wantSub, rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestAdminInvalidate_AuthAndVersionBump(t *testing.T) {
 	env := newTestEnv(t)
 

@@ -435,7 +435,7 @@ Stated plainly so the report above is not read as more than it is:
 - **No visual browser QA.** Chrome remote debugging was unavailable. Live checks were HTTP-level (Vite proxy, CORS, SSE, idempotency), not rendered-UI checks.
 - **Mode A promotion needs an LLM key.** With neither `GROQ_API_KEY` nor `GEMINI_API_KEY` set, `router.Generate` returns the non-promotable menu-card fallback, so real traffic never reaches the 30-IP promotion path (only the isolated simulator does). Deployed demos need at least one key.
 - **Benchmarks are loopback-only** on an M4 Pro and exclude WAN latency to Render/Upstash/Neon.
-- **Nothing is committed.** `main` has zero commits; all work is untracked.
+- **Repo prep committed on `main` (live cloud deploy pending).** Phases 0–5 repo artifacts (`render.yaml`, `.env.example`, `README.md`, `docs/DEVPOST_SUBMISSION.md`, UI redesign, unified router, reservation validation, and QA fixes) are committed cleanly on `main`. Live Neon/Upstash/Render deployment and post-deploy smoke tests remain pending user execution.
 
 ## GSTACK REVIEW REPORT
 

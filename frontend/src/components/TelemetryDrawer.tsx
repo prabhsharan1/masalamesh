@@ -24,6 +24,16 @@ export function TelemetryDrawer({
   const [simStatus, setSimStatus] = useState<string | null>(null);
   const [simBusy, setSimBusy] = useState(false);
 
+  // Close drawer on Escape key.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
   // On-demand SSE invariant: open EventSource ONLY while drawer is expanded.
   useEffect(() => {
     if (!isOpen) {
@@ -142,15 +152,15 @@ export function TelemetryDrawer({
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-stone-800 bg-stone-950/70 p-3">
             <div className="text-[10px] uppercase tracking-wider text-stone-400">0-Token Hit Ratio</div>
-            <div className="mt-1 font-mono text-2xl font-bold text-emerald-400">{stats.hitRate}%</div>
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-emerald-400">{stats.hitRate}%</div>
           </div>
           <div className="rounded-xl border border-stone-800 bg-stone-950/70 p-3">
             <div className="text-[10px] uppercase tracking-wider text-stone-400">Tokens Saved</div>
-            <div className="mt-1 font-mono text-2xl font-bold text-amber-300">{stats.tokensSaved.toLocaleString()}</div>
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-amber-300">{stats.tokensSaved.toLocaleString()}</div>
           </div>
           <div className="rounded-xl border border-stone-800 bg-stone-950/70 p-3">
             <div className="text-[10px] uppercase tracking-wider text-stone-400">30-IP Promotion</div>
-            <div className="mt-1 flex items-center gap-2 font-mono text-lg font-bold text-cyan-300">
+            <div className="mt-1 flex items-center gap-2 font-mono text-lg font-bold tabular-nums text-cyan-300">
               <span>{Math.min(stats.maxIPs, 30)}/30</span>
               {stats.promoted && (
                 <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
@@ -199,10 +209,16 @@ export function TelemetryDrawer({
           {simStatus && <span className="text-[11px] text-amber-200">{simStatus}</span>}
         </div>
 
+        {connState === "error" && (
+          <div className="mt-2.5 rounded-lg border border-rose-500/30 bg-rose-950/30 px-3 py-1.5 text-[11px] text-rose-200">
+            Stream disconnected — gateway may be offline or max 2 concurrent SSE tabs per IP reached.
+          </div>
+        )}
+
         <div className="mt-3 max-h-36 overflow-y-auto rounded-xl border border-stone-800 bg-stone-950/80 p-2 font-mono text-[11px]">
           {events.length === 0 ? (
             <div className="py-3 text-center text-stone-500">
-              No live events yet. Send a Mode A chat query or fire the isolated 35-IP burst above.
+              No live events yet. Send a Managed Gateway chat query or fire the isolated 35-IP burst above.
             </div>
           ) : (
             <ul className="space-y-1">
@@ -211,7 +227,7 @@ export function TelemetryDrawer({
                   <span className="text-stone-500">{ev.replica_id}</span>
                   <span className="text-stone-300">{ev.type}</span>
                   {ev.cache_tier && (
-                    <span className={`rounded border px-1.5 py-0.5 text-[9px] ${CACHE_TIER_META[ev.cache_tier].classes}`}>
+                    <span className={`rounded border px-1.5 py-0.5 text-[9px] ${CACHE_TIER_META[ev.cache_tier].darkClasses}`}>
                       {CACHE_TIER_META[ev.cache_tier].label}
                     </span>
                   )}

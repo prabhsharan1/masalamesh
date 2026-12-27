@@ -197,7 +197,7 @@ export class BrowserAgentRuntime {
       return {
         id,
         role: "assistant",
-        content: grounded.answer,
+        content: `${grounded.answer}\n\n[Local grounded mode — paste your API key in BYOK / router settings for live LLM prose.]`,
         timestamp,
         mode: "mode_b",
         agentTrace: [this.opts.network.front_agent, "menu_rag_specialist", "static_corpus"],
@@ -227,7 +227,7 @@ export class BrowserAgentRuntime {
         return {
           id,
           role: "assistant",
-          content: body?.message || "Rate limit reached on the managed gateway. Switch to Mode B or retry shortly.",
+          content: body?.message || "Rate limit reached on the managed gateway. Switch to a BYOK / Local provider in BYOK / router settings or retry shortly.",
           timestamp,
           mode: "mode_a",
           agentTrace: [this.opts.network.front_agent, "redis_token_bucket_429"],

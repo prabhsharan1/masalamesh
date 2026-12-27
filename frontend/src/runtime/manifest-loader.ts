@@ -32,11 +32,33 @@ export async function loadFlagshipBundle(): Promise<FlagshipBundle> {
   return { manifest, network, corpus };
 }
 
+const BARE_HOST_RE = /^[a-z0-9.-]+(:\d+)?$/i;
+const BARE_HOST_URL_RE = /^[a-z0-9.-]+(:\d+)?(\/.*)?$/i;
+
+/**
+ * Normalizes API base URLs (including bare hostnames injected by Render's
+ * fromService property: host) while preserving empty strings and relative paths.
+ */
+export function normalizeBaseUrl(raw: string | undefined): string {
+  const cleaned = (raw || "").trim().replace(/\/+$/, "");
+  if (!cleaned) return "";
+  if (cleaned.startsWith("/")) return cleaned;
+  if (/^https?:\/\//i.test(cleaned)) return cleaned;
+  if (BARE_HOST_URL_RE.test(cleaned)) {
+    return `https://${cleaned}`;
+  }
+  return cleaned;
+}
+
 function normalizeOrigin(raw: string): string {
+  let cleaned = raw.trim().replace(/\/+$/, "");
+  if (BARE_HOST_RE.test(cleaned)) {
+    cleaned = `https://${cleaned}`;
+  }
   try {
-    return new URL(raw).origin;
+    return new URL(cleaned).origin;
   } catch {
-    return raw.trim().replace(/\/+$/, "");
+    return cleaned;
   }
 }
 

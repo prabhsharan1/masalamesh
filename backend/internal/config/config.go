@@ -146,10 +146,17 @@ func parseOrigins(raw string) []string {
 	parts := strings.Split(raw, ",")
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
-		trimmed := strings.TrimSpace(p)
-		if trimmed != "" {
-			out = append(out, trimmed)
+		trimmed := strings.TrimRight(strings.TrimSpace(p), "/")
+		if trimmed == "" {
+			continue
 		}
+		if trimmed != "*" {
+			lower := strings.ToLower(trimmed)
+			if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+				trimmed = "https://" + trimmed
+			}
+		}
+		out = append(out, trimmed)
 	}
 	if len(out) == 0 {
 		return []string{"*"}

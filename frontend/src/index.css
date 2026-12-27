@@ -1,27 +1,70 @@
 @import "tailwindcss";
 
 @theme {
-  --color-saffron: #f59e0b;
-  --color-ember: #ea580c;
-  --color-cardamom: #10b981;
-  --color-obsidian: #0e0b09;
-  --color-charcoal: #181310;
-  --color-cream: #f5efe6;
+  --color-parchment: #FAF6F0;
+  --color-ivory: #FFFDF9;
+  --color-sand: #EAE0D2;
+  --color-espresso: #1F1915;
+  --color-taupe: #6B5D53;
+  --color-terracotta: #B8431B;
+  --color-saffron: #C27A1A;
+  --color-cardamom: #2A6B4A;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: #FAF6F0;
+    color: #1F1915;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #B8431B;
+    outline-offset: 2px;
   }
 
   code, pre, .font-mono {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 }
 
-.glass-panel {
-  background: rgba(24, 19, 16, 0.84);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(245, 158, 11, 0.14);
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.font-serif-display {
+  font-family: "Fraunces", Georgia, Cambria, "Times New Roman", serif;
+}
+
+.bistro-card {
+  background-color: #FFFDF9;
+  border: 1px solid #EAE0D2;
+  box-shadow: 0 2px 14px -6px rgba(31, 25, 21, 0.08);
+}
+
+.bistro-card-hover {
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.bistro-card-hover:hover {
+  border-color: #D7C6B0;
+  box-shadow: 0 10px 26px -12px rgba(31, 25, 21, 0.14);
 }

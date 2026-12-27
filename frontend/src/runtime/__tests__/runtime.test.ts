@@ -3,14 +3,31 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { formatBYOKFetchError } from "../byok-providers";
+import { BrowserAgentRuntime } from "../browser-agent";
+import {
+  BYOK_PRESETS,
+  formatBYOKFetchError,
+  resolveOllamaEndpoint,
+  resolveOpenAIChatEndpoint,
+} from "../byok-providers";
+import {
+  formatTime12h,
+  getDefaultReservationSlot,
+  toLocalRFC3339,
+  validateReservationTime,
+} from "../hours";
 import {
   extractLocalConstraints,
   synthesizeGroundedReply,
 } from "../local-grounder";
-import { discoverPeer, isPeerAllowed, resolveSameOrigin } from "../manifest-loader";
+import {
+  discoverPeer,
+  isPeerAllowed,
+  normalizeBaseUrl,
+  resolveSameOrigin,
+} from "../manifest-loader";
 import { stripSlyData } from "../sly-data";
-import type { AgentManifest, MenuCorpus } from "../types";
+import type { AgentManifest, AgentNetwork, MenuCorpus } from "../types";
 
 const rootDir = resolve(import.meta.dirname, "../../../..");
 const corpus = JSON.parse(
@@ -19,6 +36,9 @@ const corpus = JSON.parse(
 const manifest = JSON.parse(
   readFileSync(resolve(rootDir, "frontend/public/.well-known/agent-manifest.json"), "utf8")
 ) as AgentManifest;
+const network = JSON.parse(
+  readFileSync(resolve(rootDir, "frontend/public/agents/masala-mesh.network.json"), "utf8")
+) as AgentNetwork;
 
 describe("stripSlyData firewall", () => {
   it("recursively strips BYOK secrets and private keys before peer dispatch", () => {
@@ -52,11 +72,22 @@ describe("stripSlyData firewall", () => {
 });
 
 describe("isPeerAllowed closed policy", () => {
-  it("allows configured peer origins and blocks arbitrary origins", () => {
+  it("allows configured peer origins (including bare Render host) and blocks arbitrary origins", () => {
+    expect(isPeerAllowed("masalamesh-peer.onrender.com", manifest)).toBe(true);
+    expect(isPeerAllowed("https://masalamesh-peer.onrender.com", manifest)).toBe(true);
     expect(isPeerAllowed("http://localhost:4174", manifest)).toBe(true);
     expect(isPeerAllowed("https://peer-nutrition.masalamesh.dev", manifest)).toBe(true);
     expect(isPeerAllowed("https://evil.example", manifest)).toBe(false);
     expect(isPeerAllowed("javascript:alert(1)", manifest)).toBe(false);
+  });
+
+  it("normalizes bare Render hostnames for VITE_API_BASE_URL", () => {
+    expect(normalizeBaseUrl("masalamesh-api.onrender.com")).toBe(
+      "https://masalamesh-api.onrender.com"
+    );
+    expect(normalizeBaseUrl("http://localhost:8080/")).toBe("http://localhost:8080");
+    expect(normalizeBaseUrl("")).toBe("");
+    expect(normalizeBaseUrl(undefined)).toBe("");
   });
 });
 
@@ -128,6 +159,151 @@ describe("byok-providers CORS/PNA diagnostics", () => {
     const msg = formatBYOKFetchError("ollama", new TypeError("Failed to fetch"));
     expect(msg).toContain('OLLAMA_ORIGINS="*"');
     expect(msg).toContain("launchctl");
+  });
+
+  it("exposes OpenAI / Custom Router preset with clean v1 base URL", () => {
+    expect(BYOK_PRESETS.openai).toBeDefined();
+    expect(BYOK_PRESETS.openai.defaultBaseUrl).toBe("https://api.openai.com/v1");
+    expect(BYOK_PRESETS.otari.defaultBaseUrl).toBe("https://api.otari.ai/v1");
+    expect(BYOK_PRESETS.openrouter.defaultBaseUrl).toBe("https://openrouter.ai/api/v1");
+    expect(BYOK_PRESETS.groq.defaultBaseUrl).toBe("https://api.groq.com/openai/v1");
+  });
+
+  it("normalizes OpenAI-compatible router base URLs and rejects non-HTTP schemes", () => {
+    expect(resolveOpenAIChatEndpoint("https://api.openai.com/v1")).toBe(
+      "https://api.openai.com/v1/chat/completions"
+    );
+    expect(resolveOpenAIChatEndpoint("https://api.openai.com/v1///")).toBe(
+      "https://api.openai.com/v1/chat/completions"
+    );
+    expect(resolveOpenAIChatEndpoint("https://my-router.example/v1/chat/completions")).toBe(
+      "https://my-router.example/v1/chat/completions"
+    );
+    expect(() => resolveOpenAIChatEndpoint("javascript:alert(1)")).toThrow(/http:\/\/ or https:\/\//);
+    expect(() => resolveOpenAIChatEndpoint("ftp://evil.example/v1")).toThrow(/http:\/\/ or https:\/\//);
+  });
+
+  it("normalizes Ollama base URLs while preserving explicit endpoints", () => {
+    expect(resolveOllamaEndpoint("http://localhost:11434")).toBe(
+      "http://localhost:11434/api/chat"
+    );
+    expect(resolveOllamaEndpoint("http://localhost:11434/")).toBe(
+      "http://localhost:11434/api/chat"
+    );
+    expect(resolveOllamaEndpoint("http://localhost:11434/api/chat")).toBe(
+      "http://localhost:11434/api/chat"
+    );
+    expect(resolveOllamaEndpoint("http://localhost:11434/v1/chat/completions")).toBe(
+      "http://localhost:11434/v1/chat/completions"
+    );
+    expect(() => resolveOllamaEndpoint("file:///etc/passwd")).toThrow(/http:\/\/ or https:\/\//);
+  });
+});
+
+describe("reservation operating hours validation", () => {
+  const janClock = new Date(2027, 0, 1, 9, 0, 0);
+
+  it("formats 24-hour times as 12-hour labels", () => {
+    expect(formatTime12h("17:30")).toBe("5:30 PM");
+    expect(formatTime12h("12:00")).toBe("12:00 PM");
+    expect(formatTime12h("00:15")).toBe("12:15 AM");
+  });
+
+  it("enforces Mon–Thu hours (11:30 AM – 10:00 PM)", () => {
+    expect(validateReservationTime("2027-01-11", "11:30", janClock).valid).toBe(true);
+    expect(validateReservationTime("2027-01-11", "22:00", janClock).valid).toBe(true);
+    const early = validateReservationTime("2027-01-11", "11:29", janClock);
+    expect(early.valid).toBe(false);
+    expect(early.error).toContain("Mon–Thu");
+    expect(early.error).toContain("11:30 AM – 10:00 PM");
+    const late = validateReservationTime("2027-01-11", "22:01", janClock);
+    expect(late.valid).toBe(false);
+    expect(late.error).toContain("Mon–Thu");
+  });
+
+  it("enforces Fri–Sat hours (11:30 AM – 11:00 PM)", () => {
+    expect(validateReservationTime("2027-01-08", "22:45", janClock).valid).toBe(true);
+    expect(validateReservationTime("2027-01-09", "23:00", janClock).valid).toBe(true);
+    const late = validateReservationTime("2027-01-08", "23:01", janClock);
+    expect(late.valid).toBe(false);
+    expect(late.error).toContain("Fri–Sat");
+  });
+
+  it("enforces Sunday hours (12:00 PM – 9:30 PM)", () => {
+    expect(validateReservationTime("2027-01-10", "12:00", janClock).valid).toBe(true);
+    expect(validateReservationTime("2027-01-10", "21:30", janClock).valid).toBe(true);
+    const early = validateReservationTime("2027-01-10", "11:30", janClock);
+    expect(early.valid).toBe(false);
+    expect(early.error).toContain("Sunday");
+    expect(early.error).toContain("12:00 PM – 9:30 PM");
+    const late = validateReservationTime("2027-01-10", "21:45", janClock);
+    expect(late.valid).toBe(false);
+    expect(late.error).toContain("Sunday");
+  });
+
+  it("rejects past dates and past times on today", () => {
+    const dec22At5PM = new Date(2026, 11, 22, 17, 0, 0);
+    const earlierToday = validateReservationTime("2026-12-22", "16:00", dec22At5PM);
+    expect(earlierToday.valid).toBe(false);
+    expect(earlierToday.error).toContain("already passed");
+
+    const pastDate = validateReservationTime("2026-12-10", "17:00", dec22At5PM);
+    expect(pastDate.valid).toBe(false);
+    expect(pastDate.error).toContain("in the past");
+
+    expect(validateReservationTime("2026-12-22", "17:30", dec22At5PM).valid).toBe(true);
+  });
+
+  it("formats local RFC3339 timestamps and picks the next valid default slot", () => {
+    const rfc = toLocalRFC3339("2026-12-22", "18:30");
+    expect(rfc).toMatch(/^2026-12-22T18:30:00(Z|[+-]\d{2}:\d{2})$/);
+
+    const presets = ["17:30", "18:15", "19:00", "19:45", "20:30"];
+    const dec22At5PM = new Date(2026, 11, 22, 17, 0, 0);
+    expect(getDefaultReservationSlot(presets, dec22At5PM)).toEqual({
+      dateStr: "2026-12-22",
+      slotTime: "17:30",
+    });
+
+    const dec22At9PM = new Date(2026, 11, 22, 21, 0, 0);
+    expect(getDefaultReservationSlot(presets, dec22At9PM)).toEqual({
+      dateStr: "2026-12-23",
+      slotTime: "19:00",
+    });
+  });
+});
+
+describe("BrowserAgentRuntime QA regressions", () => {
+  it("preserves custom peer constraints without forcing jain_available and strips secrets", () => {
+    const rt = new BrowserAgentRuntime({
+      apiBase: "",
+      manifest,
+      network,
+      corpus,
+      mode: "mode_a",
+      byokConfig: { provider: "otari", model: "openai/gpt-4o-mini", apiKey: "" },
+    });
+    const butterChicken = corpus.dishes.find((d) => d.dish_id === "butter_chicken")!;
+    const req = rt.preparePeerConsent(butterChicken, ["nuts"], ["gluten_free"], "check gluten-free");
+    expect(req.sanitizedPayload.avoid_allergens).toEqual(["nuts"]);
+    expect(req.sanitizedPayload.require_facets).toEqual(["gluten_free"]);
+    expect(req.sanitizedPayload.api_key).toBeUndefined();
+    expect(req.sanitizedPayload.byok_token).toBeUndefined();
+    expect(req.strippedKeys).toEqual(expect.arrayContaining(["api_key", "byok_token"]));
+  });
+
+  it("explains missing API key when Mode B falls back to local static corpus", async () => {
+    const rt = new BrowserAgentRuntime({
+      apiBase: "",
+      manifest,
+      network,
+      corpus,
+      mode: "mode_b",
+      byokConfig: { provider: "openai", model: "gpt-4o-mini", apiKey: "" },
+    });
+    const reply = await rt.sendMessage("What are your Sunday opening hours?");
+    expect(reply.cacheTier).toBe("LOCAL_GROUNDED");
+    expect(reply.content).toContain("BYOK / router settings");
   });
 });
 

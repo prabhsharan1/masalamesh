@@ -180,6 +180,39 @@ type CreateReservationRequest struct {
 	DietaryNotes string `json:"dietary_notes"`
 }
 
+func validateOperatingHours(slot time.Time) error {
+	mins := slot.Hour()*60 + slot.Minute()
+
+	var (
+		dayGroup   string
+		hoursLabel string
+		openMins   int
+		closeMins  int
+	)
+	switch slot.Weekday() {
+	case time.Sunday:
+		dayGroup = "Sunday"
+		hoursLabel = "12:00 PM – 9:30 PM"
+		openMins = 12 * 60
+		closeMins = 21*60 + 30
+	case time.Friday, time.Saturday:
+		dayGroup = "Fri–Sat"
+		hoursLabel = "11:30 AM – 11:00 PM"
+		openMins = 11*60 + 30
+		closeMins = 23 * 60
+	default:
+		dayGroup = "Mon–Thu"
+		hoursLabel = "11:30 AM – 10:00 PM"
+		openMins = 11*60 + 30
+		closeMins = 22 * 60
+	}
+
+	if mins < openMins || mins > closeMins {
+		return fmt.Errorf("%w: %s is outside %s dining hours (%s)", admission.ErrInvalidRequest, slot.Format("3:04 PM"), dayGroup, hoursLabel)
+	}
+	return nil
+}
+
 // CreateReservation validates inputs and writes/replays atomically via ReservationStore.
 func CreateReservation(ctx context.Context, store model.ReservationStore, idempotencyKey string, req CreateReservationRequest) (model.Reservation, error) {
 	key := strings.TrimSpace(idempotencyKey)
@@ -196,6 +229,12 @@ func CreateReservation(ctx context.Context, store model.ReservationStore, idempo
 	slot, err := time.Parse(time.RFC3339, strings.TrimSpace(req.SlotTS))
 	if err != nil {
 		return model.Reservation{}, fmt.Errorf("%w: slot_ts must be valid RFC3339 timestamp", admission.ErrInvalidRequest)
+	}
+	if slot.Before(time.Now().Add(-1 * time.Minute)) {
+		return model.Reservation{}, fmt.Errorf("%w: reservation date and time cannot be in the past", admission.ErrInvalidRequest)
+	}
+	if err := validateOperatingHours(slot); err != nil {
+		return model.Reservation{}, err
 	}
 	notes := strings.TrimSpace(req.DietaryNotes)
 	if len(notes) > 300 {

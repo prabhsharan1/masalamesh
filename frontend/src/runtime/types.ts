@@ -10,7 +10,7 @@ export type CacheTier =
 
 export type InferenceMode = "mode_a" | "mode_b";
 
-export type BYOKProviderID = "otari" | "openrouter" | "gemini" | "groq" | "ollama";
+export type BYOKProviderID = "otari" | "openai" | "openrouter" | "gemini" | "groq" | "ollama";
 
 export interface Nutrition {
   calories: number;

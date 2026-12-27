@@ -22,6 +22,7 @@
   "peer_policy": {
     "mode": "closed",
     "allowed_peers": [
+      "https://masalamesh-peer.onrender.com",
       "https://peer-nutrition.masalamesh.dev",
       "http://localhost:4174"
     ]
@@ -41,6 +42,7 @@
     "managed_gateway_url": "/v1/agent/infer",
     "supported_byok_providers": [
       "otari",
+      "openai",
       "openrouter",
       "gemini",
       "groq",
