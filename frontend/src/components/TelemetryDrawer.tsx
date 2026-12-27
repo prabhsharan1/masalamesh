@@ -41,7 +41,7 @@ export function TelemetryDrawer({
       return;
     }
     setConnState("connecting");
-    const url = `${apiBase}/v1/telemetry/stream`;
+    const url = `${apiBase}/v1/live/events`;
     const es = new EventSource(url);
 
     es.onopen = () => setConnState("open");

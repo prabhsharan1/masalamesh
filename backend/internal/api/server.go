@@ -120,6 +120,7 @@ func NewServer(deps Dependencies) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
+	mux.HandleFunc("GET /v1/status", s.handleHealthz)
 	mux.HandleFunc("GET /metrics", s.handleMetrics)
 	mux.HandleFunc("POST /v1/agent/infer", s.handleInfer)
 	mux.HandleFunc("POST /v1/tools/search_menu", s.handleSearchMenu)
@@ -128,6 +129,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/admin/corpus/invalidate", s.handleAdminInvalidate)
 	mux.HandleFunc("POST /v1/demo/simulate", s.handleDemoSimulate)
 	mux.HandleFunc("GET /v1/telemetry/stream", s.handleTelemetryStream)
+	mux.HandleFunc("GET /v1/live/events", s.handleTelemetryStream)
 	return s.withRecover(s.withSecurityHeaders(s.withCORS(mux)))
 }
 

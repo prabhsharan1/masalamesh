@@ -105,7 +105,7 @@ export default function App() {
     setHealth((prev) => (prev.status === "ready" ? prev : { status: "warming" }));
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), 60000);
-    fetch(`${API_BASE}/healthz`, { signal: ctrl.signal })
+    fetch(`${API_BASE}/v1/status`, { signal: ctrl.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("unhealthy");
         const data = await res.json();

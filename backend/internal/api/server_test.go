@@ -353,11 +353,17 @@ func TestWebMCPTools_AndHealthMetrics(t *testing.T) {
 		t.Fatalf("check_dietary unexpected: code=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// healthz & metrics
+	// healthz, /v1/status alias & metrics
 	rec = httptest.NewRecorder()
 	env.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"redis":"ok"`) {
 		t.Fatalf("healthz unexpected: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/status", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ok"`) {
+		t.Fatalf("v1/status unexpected: %d %s", rec.Code, rec.Body.String())
 	}
 
 	rec = httptest.NewRecorder()
