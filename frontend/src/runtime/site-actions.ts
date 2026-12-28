@@ -1,9 +1,15 @@
 import type {
+  ClaimWaitlistResponse,
   Dish,
+  JoinWaitlistResponse,
+  LookupReservationsResponse,
   MenuCorpus,
   PeerAllergenMatrix,
   PeerMacros,
+  ReservationMutationResponse,
   ReservationResponse,
+  SlotAvailability,
+  SlotFullErrorPayload,
 } from "./types";
 
 export interface SearchMenuParams {
@@ -89,13 +95,24 @@ export function check_dietary(corpus: MenuCorpus, params: CheckDietaryParams) {
 
 export interface CreateReservationParams {
   guest_name: string;
+  phone_number: string;
   party_size: number;
   slot_ts: string;
   dietary_notes?: string;
 }
 
+export class SlotFullError extends Error {
+  readonly payload: SlotFullErrorPayload;
+
+  constructor(payload: SlotFullErrorPayload) {
+    super(payload.message);
+    this.name = "SlotFullError";
+    this.payload = payload;
+  }
+}
+
 /**
- * Tool 3/4 declared in agent-manifest.json: idempotent booking via Go backend.
+ * Tool 3/6 declared in agent-manifest.json: idempotent booking via Go backend.
  */
 export async function create_reservation(
   apiBase: string,
@@ -110,11 +127,134 @@ export async function create_reservation(
     },
     body: JSON.stringify(params),
   });
-  const body = await res.json();
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 409 && body?.slot_full) {
+    throw new SlotFullError(body as SlotFullErrorPayload);
+  }
   if (!res.ok) {
     throw new Error(body?.message || body?.error || `Reservation failed (${res.status})`);
   }
   return { status: res.status, data: body as ReservationResponse };
+}
+
+export async function get_slot_availability(
+  apiBase: string,
+  slotTS: string
+): Promise<SlotAvailability> {
+  const res = await fetch(
+    `${apiBase}/v1/tools/reservations/availability?slot_ts=${encodeURIComponent(slotTS)}`
+  );
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body?.message || body?.error || `Availability check failed (${res.status})`);
+  }
+  return body as SlotAvailability;
+}
+
+export async function cancel_reservation(
+  apiBase: string,
+  verificationCode: string,
+  phoneNumber: string
+): Promise<ReservationMutationResponse> {
+  const res = await fetch(`${apiBase}/v1/tools/reservations/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      verification_code: verificationCode,
+      phone_number: phoneNumber,
+    }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body?.message || body?.error || `Cancel failed (${res.status})`);
+  }
+  return body as ReservationMutationResponse;
+}
+
+export interface ModifyReservationParams {
+  verification_code: string;
+  phone_number: string;
+  new_slot_ts?: string;
+  new_party_size?: number;
+  new_dietary_notes?: string;
+}
+
+export async function modify_reservation(
+  apiBase: string,
+  params: ModifyReservationParams
+): Promise<ReservationMutationResponse> {
+  const res = await fetch(`${apiBase}/v1/tools/reservations/modify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 409 && body?.slot_full) {
+    throw new SlotFullError(body as SlotFullErrorPayload);
+  }
+  if (!res.ok) {
+    throw new Error(body?.message || body?.error || `Modify failed (${res.status})`);
+  }
+  return body as ReservationMutationResponse;
+}
+
+export async function join_waitlist(
+  apiBase: string,
+  params: CreateReservationParams
+): Promise<JoinWaitlistResponse> {
+  const res = await fetch(`${apiBase}/v1/tools/waitlist`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body?.message || body?.error || `Waitlist failed (${res.status})`);
+  }
+  return body as JoinWaitlistResponse;
+}
+
+export async function claim_waitlist(
+  apiBase: string,
+  verificationCode: string,
+  phoneNumber: string
+): Promise<ClaimWaitlistResponse> {
+  const res = await fetch(`${apiBase}/v1/tools/waitlist/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      verification_code: verificationCode,
+      phone_number: phoneNumber,
+    }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 409 && body?.slot_full) {
+    throw new SlotFullError(body as SlotFullErrorPayload);
+  }
+  if (!res.ok) {
+    throw new Error(body?.message || body?.error || `Waitlist claim failed (${res.status})`);
+  }
+  return body as ClaimWaitlistResponse;
+}
+
+export async function lookup_reservations(
+  apiBase: string,
+  phoneNumber: string,
+  verificationCode = ""
+): Promise<LookupReservationsResponse> {
+  const res = await fetch(`${apiBase}/v1/tools/reservations/lookup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      phone_number: phoneNumber,
+      verification_code: verificationCode,
+    }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body?.message || body?.error || `Lookup failed (${res.status})`);
+  }
+  return body as LookupReservationsResponse;
 }
 
 interface PeerModule {

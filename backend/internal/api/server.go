@@ -126,6 +126,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/tools/search_menu", s.handleSearchMenu)
 	mux.HandleFunc("POST /v1/tools/check_dietary", s.handleCheckDietary)
 	mux.HandleFunc("POST /v1/tools/reservations", s.handleCreateReservation)
+	mux.HandleFunc("GET /v1/tools/reservations/availability", s.handleSlotAvailability)
+	mux.HandleFunc("POST /v1/tools/reservations/cancel", s.handleCancelReservation)
+	mux.HandleFunc("POST /v1/tools/reservations/modify", s.handleModifyReservation)
+	mux.HandleFunc("POST /v1/tools/reservations/lookup", s.handleLookupReservations)
+	mux.HandleFunc("POST /v1/tools/waitlist", s.handleJoinWaitlist)
+	mux.HandleFunc("POST /v1/tools/waitlist/claim", s.handleClaimWaitlist)
 	mux.HandleFunc("POST /v1/admin/corpus/invalidate", s.handleAdminInvalidate)
 	mux.HandleFunc("POST /v1/demo/simulate", s.handleDemoSimulate)
 	mux.HandleFunc("GET /v1/telemetry/stream", s.handleTelemetryStream)
@@ -489,6 +495,32 @@ func (s *Server) handleCheckDietary(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, webmcp.CheckDietary(s.corpus, req))
 }
 
+func (s *Server) writeReservationErr(w http.ResponseWriter, err error) {
+	var slotFull *model.SlotFullError
+	switch {
+	case errors.As(err, &slotFull):
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error":           "ErrSlotFull",
+			"slot_full":       true,
+			"message":         slotFull.Error(),
+			"capacity":        slotFull.Capacity,
+			"booked_seats":    slotFull.BookedSeats,
+			"available_seats": slotFull.AvailableSeats,
+		})
+	case errors.Is(err, admission.ErrInvalidRequest):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": admission.ErrInvalidRequest.Error(), "message": err.Error()})
+	case errors.Is(err, model.ErrPhoneMismatch):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": model.ErrPhoneMismatch.Error(), "message": "phone number does not match that verification code"})
+	case errors.Is(err, model.ErrReservationNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": model.ErrReservationNotFound.Error(), "message": "no matching reservation or waitlist entry found"})
+	case errors.Is(err, model.ErrWaitlistNotReady):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": model.ErrWaitlistNotReady.Error(), "message": "this waitlist entry has not been notified of an open table yet"})
+	default:
+		s.logger.Error("reservation operation failed", "err", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "ErrReservationUnavailable", "message": "Unable to complete reservation request."})
+	}
+}
+
 func (s *Server) handleCreateReservation(w http.ResponseWriter, r *http.Request) {
 	var req webmcp.CreateReservationRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -496,14 +528,9 @@ func (s *Server) handleCreateReservation(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	idempKey := r.Header.Get("Idempotency-Key")
-	res, err := webmcp.CreateReservation(r.Context(), s.resStore, idempKey, req)
+	res, err := webmcp.CreateReservation(r.Context(), s.resStore, idempKey, req, s.cfg.SlotMaxCapacity)
 	if err != nil {
-		if errors.Is(err, admission.ErrInvalidRequest) {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": admission.ErrInvalidRequest.Error(), "message": err.Error()})
-			return
-		}
-		s.logger.Error("reservation write failed", "err", err)
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "ErrReservationUnavailable", "message": "Unable to complete reservation."})
+		s.writeReservationErr(w, err)
 		return
 	}
 	status := http.StatusCreated
@@ -511,6 +538,108 @@ func (s *Server) handleCreateReservation(w http.ResponseWriter, r *http.Request)
 		status = http.StatusOK
 	}
 	writeJSON(w, status, res)
+}
+
+func (s *Server) handleSlotAvailability(w http.ResponseWriter, r *http.Request) {
+	slotTS := r.URL.Query().Get("slot_ts")
+	avail, err := webmcp.GetSlotAvailability(r.Context(), s.resStore, slotTS, s.cfg.SlotMaxCapacity)
+	if err != nil {
+		s.writeReservationErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, avail)
+}
+
+func (s *Server) handleCancelReservation(w http.ResponseWriter, r *http.Request) {
+	var req webmcp.CancelReservationRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": admission.ErrInvalidRequest.Error(), "message": err.Error()})
+		return
+	}
+	cancelled, promoted, notifs, err := webmcp.CancelReservation(r.Context(), s.resStore, req, s.cfg.SlotMaxCapacity)
+	if err != nil {
+		s.writeReservationErr(w, err)
+		return
+	}
+	s.notifyWaitlistPromotions(promoted, notifs)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"reservation":       cancelled,
+		"promoted_waitlist": promoted,
+		"notifications":     notifs,
+	})
+}
+
+func (s *Server) handleModifyReservation(w http.ResponseWriter, r *http.Request) {
+	var req webmcp.ModifyReservationRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": admission.ErrInvalidRequest.Error(), "message": err.Error()})
+		return
+	}
+	updated, promoted, notifs, err := webmcp.ModifyReservation(r.Context(), s.resStore, req, s.cfg.SlotMaxCapacity)
+	if err != nil {
+		s.writeReservationErr(w, err)
+		return
+	}
+	s.notifyWaitlistPromotions(promoted, notifs)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"reservation":       updated,
+		"promoted_waitlist": promoted,
+		"notifications":     notifs,
+	})
+}
+
+func (s *Server) handleJoinWaitlist(w http.ResponseWriter, r *http.Request) {
+	var req webmcp.JoinWaitlistRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": admission.ErrInvalidRequest.Error(), "message": err.Error()})
+		return
+	}
+	entry, notif, err := webmcp.JoinWaitlist(r.Context(), s.resStore, req)
+	if err != nil {
+		s.writeReservationErr(w, err)
+		return
+	}
+	s.maybeSendTwilioSMS(notif)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"waitlist_entry": entry,
+		"notification":   notif,
+	})
+}
+
+func (s *Server) handleClaimWaitlist(w http.ResponseWriter, r *http.Request) {
+	var req webmcp.ClaimWaitlistRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": admission.ErrInvalidRequest.Error(), "message": err.Error()})
+		return
+	}
+	res, notif, err := webmcp.ClaimWaitlist(r.Context(), s.resStore, req, s.cfg.SlotMaxCapacity)
+	if err != nil {
+		s.writeReservationErr(w, err)
+		return
+	}
+	s.maybeSendTwilioSMS(notif)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"reservation":  res,
+		"notification": notif,
+	})
+}
+
+func (s *Server) handleLookupReservations(w http.ResponseWriter, r *http.Request) {
+	var req webmcp.LookupReservationsRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": admission.ErrInvalidRequest.Error(), "message": err.Error()})
+		return
+	}
+	resList, wlList, smsList, err := webmcp.LookupReservations(r.Context(), s.resStore, req)
+	if err != nil {
+		s.writeReservationErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"reservations":  resList,
+		"waitlist":      wlList,
+		"notifications": smsList,
+	})
 }
 
 func (s *Server) handleAdminInvalidate(w http.ResponseWriter, r *http.Request) {

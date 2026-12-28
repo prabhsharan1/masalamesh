@@ -16,6 +16,8 @@
       "search_menu",
       "check_dietary",
       "create_reservation",
+      "manage_reservation",
+      "join_waitlist",
       "verify_nutrition_with_peer"
     ]
   },

@@ -16,6 +16,7 @@ import {
   toLocalRFC3339,
   validateReservationTime,
 } from "../hours";
+import { parseReservationIntent } from "../reservation-intent";
 import {
   extractLocalConstraints,
   synthesizeGroundedReply,
@@ -304,6 +305,59 @@ describe("BrowserAgentRuntime QA regressions", () => {
     const reply = await rt.sendMessage("What are your Sunday opening hours?");
     expect(reply.cacheTier).toBe("LOCAL_GROUNDED");
     expect(reply.content).toContain("BYOK / router settings");
+  });
+});
+
+describe("reservation-intent chatbot parser", () => {
+  const clock = new Date(2026, 11, 22, 17, 0, 0);
+
+  it("recognizes cancel request without falling through to intro", () => {
+    const parsed = parseReservationIntent("I want to cancel my reservation", null, {}, clock);
+    expect(parsed?.action).toBe("cancel");
+    expect(parsed?.code).toBeUndefined();
+  });
+
+  it("extracts code, phone, and new time from single-turn modify request", () => {
+    const parsed = parseReservationIntent(
+      "Change MM-4K8P for 201-555-0192 to 8:30 PM",
+      null,
+      {},
+      clock
+    );
+    expect(parsed).toMatchObject({
+      action: "modify",
+      code: "MM-4K8P",
+      phone: "+12015550192",
+      newTimeHHMM: "20:30",
+    });
+  });
+
+  it("continues multi-turn pending cancel when user supplies code and phone", () => {
+    const parsed = parseReservationIntent(
+      "MM-4K8P 201-555-0192",
+      { action: "cancel" },
+      {},
+      clock
+    );
+    expect(parsed).toMatchObject({
+      action: "cancel",
+      code: "MM-4K8P",
+      phone: "+12015550192",
+    });
+  });
+
+  it("extracts claim waitlist intent with WL code and phone", () => {
+    const parsed = parseReservationIntent(
+      "Claim waitlist WL-7Q2M 201-555-0199",
+      null,
+      {},
+      clock
+    );
+    expect(parsed).toMatchObject({
+      action: "claim",
+      code: "WL-7Q2M",
+      phone: "+12015550199",
+    });
   });
 });
 

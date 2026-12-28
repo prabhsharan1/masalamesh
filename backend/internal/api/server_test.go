@@ -64,6 +64,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		AdminToken:         "secret-admin-token",
 		TrustedProxyHops:   1,
 		PromotionThreshold: 30,
+		SlotMaxCapacity:    12,
 		RateLimitCap:       100,
 		RateLimitRefill:    100,
 		SSEGlobalCap:       5,
@@ -142,7 +143,7 @@ func TestInfer_GuardrailMissAndL1Hit(t *testing.T) {
 
 func TestReservations_30ConcurrentDuplicateIdempotencyKeys(t *testing.T) {
 	env := newTestEnv(t)
-	body := `{"guest_name":"Aarav Patel","party_size":4,"slot_ts":"2027-01-10T19:00:00Z","dietary_notes":"nut-free Jain"}`
+	body := `{"guest_name":"Aarav Patel","phone_number":"+12015550192","party_size":4,"slot_ts":"2027-01-10T19:00:00Z","dietary_notes":"nut-free Jain"}`
 
 	var wg sync.WaitGroup
 	ids := make([]string, 30)
@@ -200,7 +201,7 @@ func TestReservations_RejectsOutsideOperatingHours(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			body := fmt.Sprintf(`{"guest_name":"Aarav Patel","party_size":2,"slot_ts":%q,"dietary_notes":""}`, tc.slotTS)
+			body := fmt.Sprintf(`{"guest_name":"Aarav Patel","phone_number":"+12015550192","party_size":2,"slot_ts":%q,"dietary_notes":""}`, tc.slotTS)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/v1/tools/reservations", bytes.NewBufferString(body))
 			req.Header.Set("Idempotency-Key", tc.key)
@@ -232,7 +233,7 @@ func TestReservations_RejectsPastDateAndTime(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			body := fmt.Sprintf(`{"guest_name":"Aarav Patel","party_size":2,"slot_ts":%q,"dietary_notes":""}`, tc.slotTS)
+			body := fmt.Sprintf(`{"guest_name":"Aarav Patel","phone_number":"+12015550192","party_size":2,"slot_ts":%q,"dietary_notes":""}`, tc.slotTS)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/v1/tools/reservations", bytes.NewBufferString(body))
 			req.Header.Set("Idempotency-Key", tc.key)
@@ -244,6 +245,142 @@ func TestReservations_RejectsPastDateAndTime(t *testing.T) {
 				t.Fatalf("slot %s: expected body to contain %q, got %s", tc.slotTS, tc.wantSub, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestReservations_CapacityLimitWaitlistAndCancelPromotion(t *testing.T) {
+	env := newTestEnv(t)
+	slotTS := time.Now().UTC().AddDate(0, 0, 2).Format("2006-01-02") + "T19:00:00Z"
+
+	post := func(path, key, payload string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(payload))
+		if key != "" {
+			req.Header.Set("Idempotency-Key", key)
+		}
+		env.handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	r1 := post("/v1/tools/reservations", "cap-1", fmt.Sprintf(`{"guest_name":"Guest One","phone_number":"201-555-0101","party_size":8,"slot_ts":%q}`, slotTS))
+	if r1.Code != http.StatusCreated {
+		t.Fatalf("booking 1 failed: %d %s", r1.Code, r1.Body.String())
+	}
+	var res1 model.Reservation
+	_ = json.Unmarshal(r1.Body.Bytes(), &res1)
+	if !strings.HasPrefix(res1.VerificationCode, "MM-") {
+		t.Fatalf("expected MM- verification code, got %q", res1.VerificationCode)
+	}
+
+	r2 := post("/v1/tools/reservations", "cap-2", fmt.Sprintf(`{"guest_name":"Guest Two","phone_number":"201-555-0102","party_size":4,"slot_ts":%q}`, slotTS))
+	if r2.Code != http.StatusCreated {
+		t.Fatalf("booking 2 failed: %d %s", r2.Code, r2.Body.String())
+	}
+
+	// 3rd booking for 2 guests MUST hit 409 Conflict (slot full).
+	r3 := post("/v1/tools/reservations", "cap-3", fmt.Sprintf(`{"guest_name":"Guest Three","phone_number":"201-555-0103","party_size":2,"slot_ts":%q}`, slotTS))
+	if r3.Code != http.StatusConflict || !strings.Contains(r3.Body.String(), `"slot_full":true`) {
+		t.Fatalf("expected 409 slot_full, got %d %s", r3.Code, r3.Body.String())
+	}
+
+	// Join waitlist -> 201 with WL- code.
+	wlRec := post("/v1/tools/waitlist", "", fmt.Sprintf(`{"guest_name":"Guest Three","phone_number":"201-555-0103","party_size":2,"slot_ts":%q}`, slotTS))
+	if wlRec.Code != http.StatusCreated {
+		t.Fatalf("join waitlist failed: %d %s", wlRec.Code, wlRec.Body.String())
+	}
+	var wlResp struct {
+		WaitlistEntry model.WaitlistEntry `json:"waitlist_entry"`
+	}
+	_ = json.Unmarshal(wlRec.Body.Bytes(), &wlResp)
+	if !strings.HasPrefix(wlResp.WaitlistEntry.VerificationCode, "WL-") || wlResp.WaitlistEntry.Position != 1 {
+		t.Fatalf("unexpected waitlist entry: %+v", wlResp.WaitlistEntry)
+	}
+
+	// Wrong phone trying to cancel booking 1 -> 403 Forbidden.
+	badCancel := post("/v1/tools/reservations/cancel", "", fmt.Sprintf(`{"verification_code":%q,"phone_number":"201-555-9999"}`, res1.VerificationCode))
+	if badCancel.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 wrong phone, got %d %s", badCancel.Code, badCancel.Body.String())
+	}
+
+	// Right phone cancels booking 1 -> promotes Guest Three & sends WAITLIST_AVAILABLE SMS.
+	okCancel := post("/v1/tools/reservations/cancel", "", fmt.Sprintf(`{"verification_code":%q,"phone_number":"(201) 555-0101"}`, res1.VerificationCode))
+	if okCancel.Code != http.StatusOK || !strings.Contains(okCancel.Body.String(), wlResp.WaitlistEntry.VerificationCode) {
+		t.Fatalf("expected cancel to promote %s, got %d %s", wlResp.WaitlistEntry.VerificationCode, okCancel.Code, okCancel.Body.String())
+	}
+
+	// Lookup SMS inbox for Guest Three.
+	lookup := post("/v1/tools/reservations/lookup", "", `{"phone_number":"201-555-0103"}`)
+	if lookup.Code != http.StatusOK || !strings.Contains(lookup.Body.String(), "WAITLIST_AVAILABLE") {
+		t.Fatalf("expected WAITLIST_AVAILABLE SMS in lookup, got %d %s", lookup.Code, lookup.Body.String())
+	}
+
+	// Claim waitlist spot -> 201 confirmed MM- reservation.
+	claim := post("/v1/tools/waitlist/claim", "", fmt.Sprintf(`{"verification_code":%q,"phone_number":"201-555-0103"}`, wlResp.WaitlistEntry.VerificationCode))
+	if claim.Code != http.StatusCreated || !strings.Contains(claim.Body.String(), "MM-") {
+		t.Fatalf("expected 201 claim reservation, got %d %s", claim.Code, claim.Body.String())
+	}
+}
+
+func TestReservations_ModifyAndConcurrentCapacitySafety(t *testing.T) {
+	env := newTestEnv(t)
+	slotA := time.Now().UTC().AddDate(0, 0, 3).Format("2006-01-02") + "T19:00:00Z"
+	slotB := time.Now().UTC().AddDate(0, 0, 3).Format("2006-01-02") + "T20:30:00Z"
+
+	// 20 concurrent bookings of 4 seats on a 12-seat slot -> exactly 3 succeed (12 seats total).
+	var wg sync.WaitGroup
+	codes := make([]int, 20)
+	var firstCode string
+	var firstMu sync.Mutex
+	start := make(chan struct{})
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			body := fmt.Sprintf(`{"guest_name":"G%d","phone_number":"201-555-02%02d","party_size":4,"slot_ts":%q}`, idx, idx, slotA)
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/v1/tools/reservations", bytes.NewBufferString(body))
+			req.Header.Set("Idempotency-Key", fmt.Sprintf("race-cap-%d", idx))
+			env.handler.ServeHTTP(rec, req)
+			codes[idx] = rec.Code
+			if rec.Code == http.StatusCreated {
+				var r model.Reservation
+				_ = json.Unmarshal(rec.Body.Bytes(), &r)
+				firstMu.Lock()
+				if firstCode == "" {
+					firstCode = fmt.Sprintf("%s|201-555-02%02d", r.VerificationCode, idx)
+				}
+				firstMu.Unlock()
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	created, full := 0, 0
+	for _, c := range codes {
+		if c == http.StatusCreated {
+			created++
+		} else if c == http.StatusConflict {
+			full++
+		}
+	}
+	if created != 3 || full != 17 {
+		t.Fatalf("expected 3 created / 17 conflict, got created=%d full=%d", created, full)
+	}
+
+	// Modify first reservation to slotB -> succeeds and frees 4 seats in slotA.
+	parts := strings.Split(firstCode, "|")
+	modRec := httptest.NewRecorder()
+	modReq := httptest.NewRequest(http.MethodPost, "/v1/tools/reservations/modify", bytes.NewBufferString(fmt.Sprintf(`{"verification_code":%q,"phone_number":%q,"new_slot_ts":%q}`, parts[0], parts[1], slotB)))
+	env.handler.ServeHTTP(modRec, modReq)
+	if modRec.Code != http.StatusOK || !strings.Contains(modRec.Body.String(), "RESERVATION_MODIFIED") {
+		t.Fatalf("modify failed: %d %s", modRec.Code, modRec.Body.String())
+	}
+	availRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(availRec, httptest.NewRequest(http.MethodGet, "/v1/tools/reservations/availability?slot_ts="+slotA, nil))
+	if availRec.Code != http.StatusOK || !strings.Contains(availRec.Body.String(), `"available_seats":4`) {
+		t.Fatalf("expected 4 available seats in slotA after move, got %d %s", availRec.Code, availRec.Body.String())
 	}
 }
 

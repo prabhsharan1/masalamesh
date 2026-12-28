@@ -26,6 +26,8 @@
         "search_menu",
         "check_dietary",
         "create_reservation",
+        "manage_reservation",
+        "join_waitlist",
         "verify_nutrition_with_peer",
         "menu_rag_specialist",
         "reservation_specialist"
@@ -40,10 +42,12 @@
       ]
     },
     "reservation_specialist": {
-      "description": "Specialist for validating party size, time slots, and idempotent table bookings.",
-      "instructions": "Confirm guest name, party size (1-20), slot timestamp, and dietary notes before calling create_reservation with a unique Idempotency-Key.",
+      "description": "Specialist for validating party size, time slots, phone verification, waitlists, rescheduling, cancellations, and idempotent table bookings.",
+      "instructions": "Confirm guest name, phone number, party size (1-20), slot timestamp, and dietary notes before calling create_reservation with a unique Idempotency-Key. When a slot is full, offer join_waitlist. Use manage_reservation to look up, modify, cancel, or claim waitlist spots using the guest's verification code and phone number.",
       "tools": [
-        "create_reservation"
+        "create_reservation",
+        "manage_reservation",
+        "join_waitlist"
       ]
     }
   }

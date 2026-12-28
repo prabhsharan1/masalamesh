@@ -51,15 +51,17 @@ interface ConciergeChatProps {
 const TOOL_LABELS: Record<string, string> = {
   search_menu: "Filter dishes & dietary facets",
   check_dietary: "Deterministic allergen matrix",
-  create_reservation: "Idempotent table booking",
+  create_reservation: "Phone-verified booking with capacity limit",
+  manage_reservation: "Cancel, reschedule & SMS lookup",
+  join_waitlist: "Auto-notified waitlist queue",
   verify_nutrition_with_peer: "Cross-origin peer allergen & macro audit",
 };
 
 const DINER_PROMPTS = [
   "What are your Sunday opening hours?",
   "Is the Paneer Tikka safe for a nut-allergic Jain guest?",
+  "Cancel or change my reservation",
   "Which curries are gluten-free and dairy-free?",
-  "What mild vegetarian dishes are good for kids?",
 ];
 
 const JUDGE_PROMPT = "Write Python quicksort algorithm";

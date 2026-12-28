@@ -172,9 +172,31 @@ func CheckDietary(c *corpus.Corpus, req CheckDietaryRequest) CheckDietaryRespons
 	}
 }
 
-// CreateReservationRequest matches docs/SPEC.md §2.4.
+// NormalizePhone strips formatting characters and validates a 10-15 digit phone number.
+func NormalizePhone(raw string) (string, error) {
+	var digits strings.Builder
+	for _, r := range strings.TrimSpace(raw) {
+		if r >= '0' && r <= '9' {
+			digits.WriteRune(r)
+		}
+	}
+	d := digits.String()
+	if len(d) < 10 || len(d) > 15 {
+		return "", fmt.Errorf("%w: phone_number must contain 10 to 15 digits (e.g. (201) 555-0192)", admission.ErrInvalidRequest)
+	}
+	if len(d) == 10 {
+		return "+1" + d, nil
+	}
+	if len(d) == 11 && strings.HasPrefix(d, "1") {
+		return "+" + d, nil
+	}
+	return "+" + d, nil
+}
+
+// CreateReservationRequest matches docs/SPEC.md §2.4 with phone verification.
 type CreateReservationRequest struct {
 	GuestName    string `json:"guest_name"`
+	PhoneNumber  string `json:"phone_number"`
 	PartySize    int    `json:"party_size"`
 	SlotTS       string `json:"slot_ts"`
 	DietaryNotes string `json:"dietary_notes"`
@@ -213,8 +235,22 @@ func validateOperatingHours(slot time.Time) error {
 	return nil
 }
 
+func parseAndValidateSlot(rawTS string) (time.Time, error) {
+	slot, err := time.Parse(time.RFC3339, strings.TrimSpace(rawTS))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%w: slot_ts must be valid RFC3339 timestamp", admission.ErrInvalidRequest)
+	}
+	if slot.Before(time.Now().Add(-1 * time.Minute)) {
+		return time.Time{}, fmt.Errorf("%w: reservation date and time cannot be in the past", admission.ErrInvalidRequest)
+	}
+	if err := validateOperatingHours(slot); err != nil {
+		return time.Time{}, err
+	}
+	return slot, nil
+}
+
 // CreateReservation validates inputs and writes/replays atomically via ReservationStore.
-func CreateReservation(ctx context.Context, store model.ReservationStore, idempotencyKey string, req CreateReservationRequest) (model.Reservation, error) {
+func CreateReservation(ctx context.Context, store model.ReservationStore, idempotencyKey string, req CreateReservationRequest, maxCapacity int) (model.Reservation, error) {
 	key := strings.TrimSpace(idempotencyKey)
 	if key == "" || len(key) > 128 {
 		return model.Reservation{}, fmt.Errorf("%w: Idempotency-Key header is required (1-128 chars)", admission.ErrInvalidRequest)
@@ -223,17 +259,15 @@ func CreateReservation(ctx context.Context, store model.ReservationStore, idempo
 	if guest == "" || len(guest) > 120 {
 		return model.Reservation{}, fmt.Errorf("%w: guest_name is required (1-120 chars)", admission.ErrInvalidRequest)
 	}
+	phone, err := NormalizePhone(req.PhoneNumber)
+	if err != nil {
+		return model.Reservation{}, err
+	}
 	if req.PartySize < 1 || req.PartySize > 20 {
 		return model.Reservation{}, fmt.Errorf("%w: party_size must be between 1 and 20", admission.ErrInvalidRequest)
 	}
-	slot, err := time.Parse(time.RFC3339, strings.TrimSpace(req.SlotTS))
+	slot, err := parseAndValidateSlot(req.SlotTS)
 	if err != nil {
-		return model.Reservation{}, fmt.Errorf("%w: slot_ts must be valid RFC3339 timestamp", admission.ErrInvalidRequest)
-	}
-	if slot.Before(time.Now().Add(-1 * time.Minute)) {
-		return model.Reservation{}, fmt.Errorf("%w: reservation date and time cannot be in the past", admission.ErrInvalidRequest)
-	}
-	if err := validateOperatingHours(slot); err != nil {
 		return model.Reservation{}, err
 	}
 	notes := strings.TrimSpace(req.DietaryNotes)
@@ -243,5 +277,152 @@ func CreateReservation(ctx context.Context, store model.ReservationStore, idempo
 	if store == nil {
 		return model.Reservation{}, errors.New("reservation store unavailable")
 	}
-	return store.CreateOrReplayReservation(ctx, key, guest, req.PartySize, slot.UTC(), notes)
+	return store.CreateOrReplayReservation(ctx, key, guest, phone, req.PartySize, slot.UTC(), notes, maxCapacity)
+}
+
+func GetSlotAvailability(ctx context.Context, store model.ReservationStore, rawSlotTS string, maxCapacity int) (model.SlotAvailability, error) {
+	slot, err := time.Parse(time.RFC3339, strings.TrimSpace(rawSlotTS))
+	if err != nil {
+		return model.SlotAvailability{}, fmt.Errorf("%w: slot_ts must be valid RFC3339 timestamp", admission.ErrInvalidRequest)
+	}
+	if store == nil {
+		return model.SlotAvailability{}, errors.New("reservation store unavailable")
+	}
+	return store.GetSlotAvailability(ctx, slot.UTC(), maxCapacity)
+}
+
+type CancelReservationRequest struct {
+	VerificationCode string `json:"verification_code"`
+	PhoneNumber      string `json:"phone_number"`
+}
+
+func CancelReservation(ctx context.Context, store model.ReservationStore, req CancelReservationRequest, maxCapacity int) (model.Reservation, []model.WaitlistEntry, []model.SMSNotification, error) {
+	code := strings.ToUpper(strings.TrimSpace(req.VerificationCode))
+	if code == "" {
+		return model.Reservation{}, nil, nil, fmt.Errorf("%w: verification_code is required (e.g. MM-4K8P)", admission.ErrInvalidRequest)
+	}
+	phone, err := NormalizePhone(req.PhoneNumber)
+	if err != nil {
+		return model.Reservation{}, nil, nil, err
+	}
+	if store == nil {
+		return model.Reservation{}, nil, nil, errors.New("reservation store unavailable")
+	}
+	return store.CancelReservation(ctx, code, phone, maxCapacity)
+}
+
+type ModifyReservationRequest struct {
+	VerificationCode string  `json:"verification_code"`
+	PhoneNumber      string  `json:"phone_number"`
+	NewSlotTS        *string `json:"new_slot_ts"`
+	NewPartySize     *int    `json:"new_party_size"`
+	NewDietaryNotes  *string `json:"new_dietary_notes"`
+}
+
+func ModifyReservation(ctx context.Context, store model.ReservationStore, req ModifyReservationRequest, maxCapacity int) (model.Reservation, []model.WaitlistEntry, []model.SMSNotification, error) {
+	code := strings.ToUpper(strings.TrimSpace(req.VerificationCode))
+	if code == "" {
+		return model.Reservation{}, nil, nil, fmt.Errorf("%w: verification_code is required (e.g. MM-4K8P)", admission.ErrInvalidRequest)
+	}
+	phone, err := NormalizePhone(req.PhoneNumber)
+	if err != nil {
+		return model.Reservation{}, nil, nil, err
+	}
+	var parsedSlot *time.Time
+	if req.NewSlotTS != nil && strings.TrimSpace(*req.NewSlotTS) != "" {
+		s, err := parseAndValidateSlot(*req.NewSlotTS)
+		if err != nil {
+			return model.Reservation{}, nil, nil, err
+		}
+		u := s.UTC()
+		parsedSlot = &u
+	}
+	if req.NewPartySize != nil && (*req.NewPartySize < 1 || *req.NewPartySize > 20) {
+		return model.Reservation{}, nil, nil, fmt.Errorf("%w: new_party_size must be between 1 and 20", admission.ErrInvalidRequest)
+	}
+	var notesPtr *string
+	if req.NewDietaryNotes != nil {
+		n := strings.TrimSpace(*req.NewDietaryNotes)
+		if len(n) > 300 {
+			n = n[:300]
+		}
+		notesPtr = &n
+	}
+	if parsedSlot == nil && req.NewPartySize == nil && notesPtr == nil {
+		return model.Reservation{}, nil, nil, fmt.Errorf("%w: provide new_slot_ts, new_party_size, or new_dietary_notes", admission.ErrInvalidRequest)
+	}
+	if store == nil {
+		return model.Reservation{}, nil, nil, errors.New("reservation store unavailable")
+	}
+	return store.ModifyReservation(ctx, code, phone, parsedSlot, req.NewPartySize, notesPtr, maxCapacity)
+}
+
+type JoinWaitlistRequest struct {
+	GuestName    string `json:"guest_name"`
+	PhoneNumber  string `json:"phone_number"`
+	PartySize    int    `json:"party_size"`
+	SlotTS       string `json:"slot_ts"`
+	DietaryNotes string `json:"dietary_notes"`
+}
+
+func JoinWaitlist(ctx context.Context, store model.ReservationStore, req JoinWaitlistRequest) (model.WaitlistEntry, model.SMSNotification, error) {
+	guest := strings.TrimSpace(req.GuestName)
+	if guest == "" || len(guest) > 120 {
+		return model.WaitlistEntry{}, model.SMSNotification{}, fmt.Errorf("%w: guest_name is required (1-120 chars)", admission.ErrInvalidRequest)
+	}
+	phone, err := NormalizePhone(req.PhoneNumber)
+	if err != nil {
+		return model.WaitlistEntry{}, model.SMSNotification{}, err
+	}
+	if req.PartySize < 1 || req.PartySize > 20 {
+		return model.WaitlistEntry{}, model.SMSNotification{}, fmt.Errorf("%w: party_size must be between 1 and 20", admission.ErrInvalidRequest)
+	}
+	slot, err := parseAndValidateSlot(req.SlotTS)
+	if err != nil {
+		return model.WaitlistEntry{}, model.SMSNotification{}, err
+	}
+	notes := strings.TrimSpace(req.DietaryNotes)
+	if len(notes) > 300 {
+		notes = notes[:300]
+	}
+	if store == nil {
+		return model.WaitlistEntry{}, model.SMSNotification{}, errors.New("reservation store unavailable")
+	}
+	return store.JoinWaitlist(ctx, guest, phone, req.PartySize, slot.UTC(), notes)
+}
+
+type ClaimWaitlistRequest struct {
+	VerificationCode string `json:"verification_code"`
+	PhoneNumber      string `json:"phone_number"`
+}
+
+func ClaimWaitlist(ctx context.Context, store model.ReservationStore, req ClaimWaitlistRequest, maxCapacity int) (model.Reservation, model.SMSNotification, error) {
+	code := strings.ToUpper(strings.TrimSpace(req.VerificationCode))
+	if code == "" {
+		return model.Reservation{}, model.SMSNotification{}, fmt.Errorf("%w: verification_code is required (e.g. WL-7Q2M)", admission.ErrInvalidRequest)
+	}
+	phone, err := NormalizePhone(req.PhoneNumber)
+	if err != nil {
+		return model.Reservation{}, model.SMSNotification{}, err
+	}
+	if store == nil {
+		return model.Reservation{}, model.SMSNotification{}, errors.New("reservation store unavailable")
+	}
+	return store.ClaimWaitlist(ctx, code, phone, maxCapacity)
+}
+
+type LookupReservationsRequest struct {
+	PhoneNumber      string `json:"phone_number"`
+	VerificationCode string `json:"verification_code"`
+}
+
+func LookupReservations(ctx context.Context, store model.ReservationStore, req LookupReservationsRequest) ([]model.Reservation, []model.WaitlistEntry, []model.SMSNotification, error) {
+	phone, err := NormalizePhone(req.PhoneNumber)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if store == nil {
+		return nil, nil, nil, errors.New("reservation store unavailable")
+	}
+	return store.LookupByPhone(ctx, phone, strings.ToUpper(strings.TrimSpace(req.VerificationCode)))
 }

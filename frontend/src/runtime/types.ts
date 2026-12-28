@@ -164,12 +164,84 @@ export interface TelemetryEvent {
 export interface ReservationResponse {
   reservation_id: string;
   idempotency_key: string;
+  verification_code: string;
   replayed: boolean;
   status: string;
   guest_name: string;
+  phone_number: string;
   party_size: number;
   slot_ts: string;
   dietary_notes: string;
+}
+
+export interface SlotAvailability {
+  slot_ts: string;
+  capacity: number;
+  booked_seats: number;
+  available_seats: number;
+  waitlist_count: number;
+  is_full: boolean;
+}
+
+export interface WaitlistEntry {
+  waitlist_id: string;
+  verification_code: string;
+  guest_name: string;
+  phone_number: string;
+  party_size: number;
+  slot_ts: string;
+  dietary_notes: string;
+  status: "WAITING" | "NOTIFIED" | "CLAIMED" | "CANCELLED";
+  position: number;
+  notified_at?: string;
+  created_at: string;
+}
+
+export interface SMSNotification {
+  notification_id: string;
+  phone_number: string;
+  verification_code: string;
+  kind:
+    | "RESERVATION_CONFIRMED"
+    | "RESERVATION_MODIFIED"
+    | "RESERVATION_CANCELLED"
+    | "WAITLIST_JOINED"
+    | "WAITLIST_AVAILABLE"
+    | "WAITLIST_CLAIMED";
+  message: string;
+  delivery_mode: "IN_APP_SIMULATED" | "TWILIO_SMS";
+  created_at: string;
+}
+
+export interface SlotFullErrorPayload {
+  error: "ErrSlotFull";
+  slot_full: true;
+  message: string;
+  capacity: number;
+  booked_seats: number;
+  available_seats: number;
+}
+
+export interface ReservationMutationResponse {
+  reservation: ReservationResponse;
+  promoted_waitlist: WaitlistEntry[] | null;
+  notifications: SMSNotification[] | null;
+}
+
+export interface JoinWaitlistResponse {
+  waitlist_entry: WaitlistEntry;
+  notification: SMSNotification;
+}
+
+export interface ClaimWaitlistResponse {
+  reservation: ReservationResponse;
+  notification: SMSNotification;
+}
+
+export interface LookupReservationsResponse {
+  reservations: ReservationResponse[];
+  waitlist: WaitlistEntry[];
+  notifications: SMSNotification[];
 }
 
 export interface GatewayHealth {

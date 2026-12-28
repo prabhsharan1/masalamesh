@@ -69,6 +69,11 @@ export default function App() {
   } | null>(null);
   const [peerBusy, setPeerBusy] = useState(false);
   const [peerError, setPeerError] = useState<string | null>(null);
+  const [bookingRefresh, setBookingRefresh] = useState<{
+    phone?: string;
+    code?: string;
+    nonce: number;
+  } | null>(null);
 
   const runtimeRef = useRef<BrowserAgentRuntime | null>(null);
   const sendingRef = useRef(false);
@@ -89,6 +94,13 @@ export default function App() {
           corpus: bundle.corpus,
           mode,
           byokConfig,
+          onBookingActivity: (phone, code) => {
+            setBookingRefresh((prev) => ({
+              phone,
+              code,
+              nonce: (prev?.nonce ?? 0) + 1,
+            }));
+          },
         });
       })
       .catch((err) => {
@@ -341,7 +353,12 @@ export default function App() {
           onVerifyPeer={handleVerifyPeer}
         />
 
-        <ReservationPanel apiBase={API_BASE} engineMode={engineMode} />
+        <ReservationPanel
+          apiBase={API_BASE}
+          engineMode={engineMode}
+          externalRefresh={bookingRefresh}
+          onBookingActivity={(code, phone) => runtimeRef.current?.rememberBooking(code, phone)}
+        />
       </main>
 
       {/* Warm Footer with Discrete Judge / Engine Entry */}

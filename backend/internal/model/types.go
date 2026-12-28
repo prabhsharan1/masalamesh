@@ -2,8 +2,27 @@ package model
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 )
+
+var (
+	ErrReservationNotFound = errors.New("ErrReservationNotFound")
+	ErrPhoneMismatch       = errors.New("ErrPhoneMismatch")
+	ErrWaitlistNotReady    = errors.New("ErrWaitlistNotReady")
+)
+
+// SlotFullError is returned when a booking or modification exceeds per-slot seat capacity.
+type SlotFullError struct {
+	Capacity       int
+	BookedSeats    int
+	AvailableSeats int
+}
+
+func (e *SlotFullError) Error() string {
+	return fmt.Sprintf("this seating time is full (%d/%d seats booked, %d available); join the waitlist to be notified when a table opens", e.BookedSeats, e.Capacity, e.AvailableSeats)
+}
 
 // CacheTier enumerates the exact response provenance values defined in docs/SPEC.md.
 type CacheTier string
@@ -45,17 +64,55 @@ type FAQEntry struct {
 	PromotedAt      time.Time `json:"promoted_at,omitempty"`
 }
 
-// Reservation represents an idempotent table booking.
+// Reservation represents an idempotent, phone-verified table booking.
 type Reservation struct {
-	ReservationID  string    `json:"reservation_id"`
-	IdempotencyKey string    `json:"idempotency_key"`
-	Replayed       bool      `json:"replayed"`
-	Status         string    `json:"status"`
-	GuestName      string    `json:"guest_name"`
-	PartySize      int       `json:"party_size"`
+	ReservationID    string    `json:"reservation_id"`
+	IdempotencyKey   string    `json:"idempotency_key"`
+	VerificationCode string    `json:"verification_code"`
+	Replayed         bool      `json:"replayed"`
+	Status           string    `json:"status"`
+	GuestName        string    `json:"guest_name"`
+	PhoneNumber      string    `json:"phone_number"`
+	PartySize        int       `json:"party_size"`
+	SlotTS           time.Time `json:"slot_ts"`
+	DietaryNotes     string    `json:"dietary_notes"`
+	CreatedAt        time.Time `json:"created_at,omitempty"`
+}
+
+// WaitlistEntry represents a queued guest waiting for a seat to open in a full slot.
+type WaitlistEntry struct {
+	WaitlistID       string     `json:"waitlist_id"`
+	VerificationCode string     `json:"verification_code"`
+	GuestName        string     `json:"guest_name"`
+	PhoneNumber      string     `json:"phone_number"`
+	PartySize        int        `json:"party_size"`
+	SlotTS           time.Time  `json:"slot_ts"`
+	DietaryNotes     string     `json:"dietary_notes"`
+	Status           string     `json:"status"` // WAITING | NOTIFIED | CLAIMED | CANCELLED
+	Position         int        `json:"position"`
+	NotifiedAt       *time.Time `json:"notified_at,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
+}
+
+// SMSNotification represents a verification or waitlist-availability message.
+type SMSNotification struct {
+	NotificationID   string    `json:"notification_id"`
+	PhoneNumber      string    `json:"phone_number"`
+	VerificationCode string    `json:"verification_code"`
+	Kind             string    `json:"kind"` // RESERVATION_CONFIRMED | RESERVATION_MODIFIED | RESERVATION_CANCELLED | WAITLIST_JOINED | WAITLIST_AVAILABLE | WAITLIST_CLAIMED
+	Message          string    `json:"message"`
+	DeliveryMode     string    `json:"delivery_mode"` // IN_APP_SIMULATED | TWILIO_SMS
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+// SlotAvailability reports real-time seat capacity and waitlist depth for a seating slot.
+type SlotAvailability struct {
 	SlotTS         time.Time `json:"slot_ts"`
-	DietaryNotes   string    `json:"dietary_notes"`
-	CreatedAt      time.Time `json:"created_at,omitempty"`
+	Capacity       int       `json:"capacity"`
+	BookedSeats    int       `json:"booked_seats"`
+	AvailableSeats int       `json:"available_seats"`
+	WaitlistCount  int       `json:"waitlist_count"`
+	IsFull         bool      `json:"is_full"`
 }
 
 // TelemetryEvent is streamed over GET /v1/telemetry/stream (SSE).
@@ -84,5 +141,11 @@ type FAQStore interface {
 
 // ReservationStore is implemented by PostgresStore and MemoryStore.
 type ReservationStore interface {
-	CreateOrReplayReservation(ctx context.Context, key, guestName string, partySize int, slotTS time.Time, dietaryNotes string) (Reservation, error)
+	CreateOrReplayReservation(ctx context.Context, key, guestName, phoneNumber string, partySize int, slotTS time.Time, dietaryNotes string, maxCapacity int) (Reservation, error)
+	GetSlotAvailability(ctx context.Context, slotTS time.Time, maxCapacity int) (SlotAvailability, error)
+	CancelReservation(ctx context.Context, verificationCode, phoneNumber string, maxCapacity int) (cancelled Reservation, promoted []WaitlistEntry, notifications []SMSNotification, err error)
+	ModifyReservation(ctx context.Context, verificationCode, phoneNumber string, newSlotTS *time.Time, newPartySize *int, newDietaryNotes *string, maxCapacity int) (updated Reservation, promoted []WaitlistEntry, notifications []SMSNotification, err error)
+	JoinWaitlist(ctx context.Context, guestName, phoneNumber string, partySize int, slotTS time.Time, dietaryNotes string) (WaitlistEntry, SMSNotification, error)
+	ClaimWaitlist(ctx context.Context, verificationCode, phoneNumber string, maxCapacity int) (Reservation, SMSNotification, error)
+	LookupByPhone(ctx context.Context, phoneNumber, verificationCode string) ([]Reservation, []WaitlistEntry, []SMSNotification, error)
 }

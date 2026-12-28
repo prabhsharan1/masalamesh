@@ -1,7 +1,20 @@
 import { callBYOKProvider } from "./byok-providers";
+import { formatLocalDateStr, formatTime12h } from "./hours";
 import { buildCompactLocalContext, retrieveLocalContext, synthesizeGroundedReply } from "./local-grounder";
 import { defaultPeerOrigin, discoverPeer } from "./manifest-loader";
-import { verify_nutrition_with_peer } from "./site-actions";
+import {
+  buildModifySlotISO,
+  parseReservationIntent,
+  type PendingReservationState,
+} from "./reservation-intent";
+import {
+  cancel_reservation,
+  claim_waitlist,
+  lookup_reservations,
+  modify_reservation,
+  SlotFullError,
+  verify_nutrition_with_peer,
+} from "./site-actions";
 import { stripSlyData } from "./sly-data";
 import type {
   AgentManifest,
@@ -23,6 +36,7 @@ export interface RuntimeOptions {
   corpus: MenuCorpus;
   mode: InferenceMode;
   byokConfig: BYOKConfig;
+  onBookingActivity?: (phone?: string, code?: string) => void;
 }
 
 /**
@@ -32,6 +46,8 @@ export interface RuntimeOptions {
  */
 export class BrowserAgentRuntime {
   private opts: RuntimeOptions;
+  private pendingReservation: PendingReservationState | null = null;
+  private lastBooking: { code?: string; phone?: string } = {};
 
   constructor(opts: RuntimeOptions) {
     this.opts = opts;
@@ -39,6 +55,168 @@ export class BrowserAgentRuntime {
 
   updateOptions(partial: Partial<RuntimeOptions>): void {
     this.opts = { ...this.opts, ...partial };
+  }
+
+  rememberBooking(code?: string, phone?: string): void {
+    if (code) this.lastBooking.code = code.toUpperCase();
+    if (phone) this.lastBooking.phone = phone;
+  }
+
+  private async handleReservationIntent(
+    query: string,
+    id: string,
+    timestamp: string
+  ): Promise<AgentMessage | null> {
+    const intent = parseReservationIntent(query, this.pendingReservation, this.lastBooking);
+    if (!intent) return null;
+
+    const baseMsg = {
+      id,
+      role: "assistant" as const,
+      timestamp,
+      mode: this.opts.mode,
+      agentTrace: [this.opts.network.front_agent, "reservation_specialist", "manage_reservation"],
+      cacheTier: "LOCAL_GROUNDED" as const,
+      provider: "reservation-tool",
+    };
+
+    // Missing phone or verification code -> ask specifically and retain multi-turn state.
+    if (intent.action === "lookup" && !intent.phone) {
+      this.pendingReservation = { action: "lookup" };
+      return {
+        ...baseMsg,
+        content:
+          "I can check your reservation, waitlist position, and SMS alerts. Please reply with your 10-digit phone number (e.g. `201-555-0192`).",
+      };
+    }
+
+    if (intent.action !== "lookup" && (!intent.code || !intent.phone)) {
+      this.pendingReservation = {
+        action: intent.action,
+        code: intent.code,
+        phone: intent.phone,
+        newDateStr: intent.newDateStr,
+        newTimeHHMM: intent.newTimeHHMM,
+        newPartySize: intent.newPartySize,
+      };
+      const label =
+        intent.action === "cancel"
+          ? "cancel your reservation"
+          : intent.action === "claim"
+            ? "claim your waitlist table"
+            : "change your reservation";
+      const missing: string[] = [];
+      if (!intent.code) missing.push(intent.action === "claim" ? "waitlist code (e.g. `WL-7Q2M`)" : "verification code (e.g. `MM-4K8P`)");
+      if (!intent.phone) missing.push("the phone number used to book (e.g. `201-555-0192`)");
+      return {
+        ...baseMsg,
+        content: `I'd be happy to ${label}. Please reply with your ${missing.join(" and ")}.`,
+      };
+    }
+
+    if (intent.action === "modify" && !intent.newDateStr && !intent.newTimeHHMM && !intent.newPartySize) {
+      this.pendingReservation = {
+        action: "modify",
+        code: intent.code,
+        phone: intent.phone,
+      };
+      return {
+        ...baseMsg,
+        content: `Got it for ${intent.code}. What new date, seating time, or party size would you like? (For example: \`8:30 PM\`, \`tomorrow 7:00 PM\`, or \`for 6 guests\`.)`,
+      };
+    }
+
+    // Clear pending state before executing live tool.
+    this.pendingReservation = null;
+    if (intent.code && intent.phone) {
+      this.rememberBooking(intent.code, intent.phone);
+    }
+
+    try {
+      if (intent.action === "cancel") {
+        const res = await cancel_reservation(this.opts.apiBase, intent.code!, intent.phone!);
+        this.opts.onBookingActivity?.(intent.phone, intent.code);
+        const promotedCount = res.promoted_waitlist?.length || 0;
+        const wlNote =
+          promotedCount > 0
+            ? ` We just notified ${promotedCount} waitlisted guest(s) by SMS alert that a table opened.`
+            : "";
+        return {
+          ...baseMsg,
+          content: `Reservation **${res.reservation.verification_code}** for ${res.reservation.party_size} guests has been cancelled.${wlNote}`,
+        };
+      }
+
+      if (intent.action === "claim") {
+        const res = await claim_waitlist(this.opts.apiBase, intent.code!, intent.phone!);
+        this.rememberBooking(res.reservation.verification_code, res.reservation.phone_number);
+        this.opts.onBookingActivity?.(res.reservation.phone_number, res.reservation.verification_code);
+        return {
+          ...baseMsg,
+          content: `Your waitlist spot is now **CONFIRMED**! New verification code: **${res.reservation.verification_code}** for ${res.reservation.party_size} guests. Confirmation sent to SMS Alerts.`,
+        };
+      }
+
+      if (intent.action === "lookup") {
+        const res = await lookup_reservations(this.opts.apiBase, intent.phone!, intent.code || "");
+        this.opts.onBookingActivity?.(intent.phone, intent.code);
+        if (res.reservations.length === 0 && res.waitlist.length === 0) {
+          return {
+            ...baseMsg,
+            content: `No reservations or waitlist entries were found for ${intent.phone}.`,
+          };
+        }
+        const lines: string[] = [];
+        for (const r of res.reservations.slice(0, 3)) {
+          lines.push(`• Reservation **${r.verification_code}** (${r.status}) — ${r.party_size} guests, ${new Date(r.slot_ts).toISOString().slice(0, 16).replace("T", " ")} UTC`);
+        }
+        for (const w of res.waitlist.slice(0, 3)) {
+          lines.push(`• Waitlist **${w.verification_code}** (${w.status}) — ${w.party_size} guests`);
+        }
+        if (res.notifications.length > 0) {
+          lines.push(`\nLatest SMS alert: "${res.notifications[0].message}"`);
+        }
+        return {
+          ...baseMsg,
+          content: lines.join("\n"),
+        };
+      }
+
+      // Modify reservation
+      const fallbackDate = formatLocalDateStr(new Date());
+      const slotInfo = buildModifySlotISO(intent.newDateStr, intent.newTimeHHMM, fallbackDate);
+      if (slotInfo.error) {
+        return { ...baseMsg, content: slotInfo.error };
+      }
+      const res = await modify_reservation(this.opts.apiBase, {
+        verification_code: intent.code!,
+        phone_number: intent.phone!,
+        new_slot_ts: slotInfo.slotTs,
+        new_party_size: intent.newPartySize,
+      });
+      this.opts.onBookingActivity?.(intent.phone, intent.code);
+      const promotedCount = res.promoted_waitlist?.length || 0;
+      const wlNote =
+        promotedCount > 0
+          ? ` Waitlisted guest(s) notified (${promotedCount}) for the seats you freed.`
+          : "";
+      const timeSummary = slotInfo.label || (intent.newTimeHHMM ? formatTime12h(intent.newTimeHHMM) : "your existing slot");
+      return {
+        ...baseMsg,
+        content: `Reservation **${res.reservation.verification_code}** updated! Now **${res.reservation.party_size} guests** for **${timeSummary}**.${wlNote}`,
+      };
+    } catch (err) {
+      if (err instanceof SlotFullError) {
+        return {
+          ...baseMsg,
+          content: `${err.message} You can join the waitlist for that slot in the **Reserve Your Table** section below.`,
+        };
+      }
+      return {
+        ...baseMsg,
+        content: `Could not update reservation: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
   }
 
   /**
@@ -107,6 +285,13 @@ export class BrowserAgentRuntime {
     const query = rawQuery.trim();
     const id = `msg_${crypto.randomUUID()}`;
     const timestamp = new Date().toISOString();
+
+    // Execute live reservation cancel / modify / lookup / waitlist-claim intents directly.
+    const reservationReply = await this.handleReservationIntent(query, id, timestamp);
+    if (reservationReply) {
+      return reservationReply;
+    }
+
     const localRet = retrieveLocalContext(query, this.opts.corpus);
 
     let suggestedPeerConsent: PeerConsentRequest | undefined;

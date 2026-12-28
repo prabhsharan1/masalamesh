@@ -35,12 +35,18 @@ type Config struct {
 	EmbedModel       string
 
 	PromotionThreshold int
+	SlotMaxCapacity    int
 	RateLimitCap       float64
 	RateLimitRefill    float64
 	SSEGlobalCap       int
 	SSEPerIPCap        int
 	SimCooldownSec     int
 	AllowedOrigins     []string
+
+	// Optional Twilio SMS delivery (when all 3 are set, SMS notifications also dispatch live).
+	TwilioAccountSID string
+	TwilioAuthToken  string
+	TwilioFromNumber string
 }
 
 // Load reads environment variables, applies safe defaults, and validates bounds.
@@ -68,12 +74,17 @@ func Load() (Config, error) {
 		EmbedModel:       envOr("EMBED_MODEL", "BAAI/bge-small-en-v1.5"),
 
 		PromotionThreshold: envInt("PROMOTION_THRESHOLD", 30),
+		SlotMaxCapacity:    envInt("SLOT_MAX_CAPACITY", 12),
 		RateLimitCap:       envFloat("RATE_LIMIT_CAP", 20),
 		RateLimitRefill:    envFloat("RATE_LIMIT_REFILL", 1.0),
 		SSEGlobalCap:       envInt("SSE_GLOBAL_CAP", 50),
 		SSEPerIPCap:        envInt("SSE_PER_IP_CAP", 2),
 		SimCooldownSec:     envInt("SIM_COOLDOWN_SEC", 60),
 		AllowedOrigins:     parseOrigins(envOr("ALLOWED_ORIGINS", "*")),
+
+		TwilioAccountSID: strings.TrimSpace(os.Getenv("TWILIO_ACCOUNT_SID")),
+		TwilioAuthToken:  strings.TrimSpace(os.Getenv("TWILIO_AUTH_TOKEN")),
+		TwilioFromNumber: strings.TrimSpace(os.Getenv("TWILIO_FROM_NUMBER")),
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -91,6 +102,9 @@ func (c Config) Validate() error {
 	}
 	if c.PromotionThreshold < 1 {
 		return fmt.Errorf("config: PROMOTION_THRESHOLD must be >= 1, got %d", c.PromotionThreshold)
+	}
+	if c.SlotMaxCapacity < 1 {
+		return fmt.Errorf("config: SLOT_MAX_CAPACITY must be >= 1, got %d", c.SlotMaxCapacity)
 	}
 	if c.RateLimitCap < 1 {
 		return fmt.Errorf("config: RATE_LIMIT_CAP must be >= 1, got %v", c.RateLimitCap)
