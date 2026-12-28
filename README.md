@@ -4,9 +4,13 @@
 
 Built for the **Cognizant Open Agentic Web Challenge** (deadline January 11, 2027) and designed to showcase real distributed-systems engineering behind a warm, diner-first restaurant storefront.
 
-- **Single user-facing URL:** Visitors browse the menu, reserve tables, chat with **Ask Our Host**, and trigger cross-origin allergen verification — all from one site.
+- **Single user-facing URL:** Visitors browse the menu, book phone-verified tables (with 12-seat capacity + waitlist SMS alerts), chat with **Ask Our Host** (including cancel/reschedule/claim commands), and trigger cross-origin allergen verification — all from one site.
 - **Revealable X-Ray:** Toggle **Inspect Engine** in the header to expose WWAW manifests, live cache-tier latency badges, `Idempotency-Key` booking replays, and the on-demand SSE Telemetry Drawer with an isolated 35-IP burst simulator.
-- **Live Cloud Stack:** Deployed via one [render.yaml](render.yaml) Blueprint backed by **Neon PostgreSQL (`pgvector`)** and **Upstash Redis (TLS)**. Backend health endpoint `https://masalamesh-api.onrender.com/healthz` is verified live (`"postgres":"ok"`, `"redis":"ok"`, `"replica_id":"render-api-1"`).
+- **Live Deployments (Render Blueprint + Neon + Upstash):**
+  - Flagship UI: [https://masalamesh.onrender.com](https://masalamesh.onrender.com)
+  - Peer Verifier: [https://masalamesh-peer.onrender.com](https://masalamesh-peer.onrender.com)
+  - Go Gateway Status: [https://masalamesh-api.onrender.com/v1/status](https://masalamesh-api.onrender.com/v1/status) (`"postgres":"ok"`, `"redis":"ok"`, `"replica_id":"render-api-1"`)
+  - Same-origin Render static rewrites proxy `/v1/*`, `/healthz`, and `/metrics` from the flagship origin, paired with content-blocker-safe aliases `/v1/status` and `/v1/live/events`.
 
 ---
 
@@ -58,7 +62,8 @@ Built for the **Cognizant Open Agentic Web Challenge** (deadline January 11, 202
 
 - [x] **Flagship Manifest:** `frontend/public/.well-known/agent-manifest.json` (`schema_version: "0.3"`, `peer_policy.mode: "closed"`, `sly_data_policy` enforced)
 - [x] **Portable Agent Graph:** `frontend/public/agents/masala-mesh.network.json` (`front_agent: "masala_concierge"`)
-- [x] **4 Declared Website Actions:** `search_menu`, `check_dietary`, `create_reservation`, `verify_nutrition_with_peer`
+- [x] **6 Declared Website Actions:** `search_menu`, `check_dietary`, `create_reservation`, `manage_reservation`, `join_waitlist`, `verify_nutrition_with_peer`
+- [x] **Phone-Verified Capacity & Waitlist:** Unique booking codes (`MM-XXXX`), advisory-locked 12-seat capacity (`SLOT_MAX_CAPACITY`), FIFO waitlist auto-promotion (`WL-XXXX`), in-app **SMS Alerts** inbox (optional Twilio carrier SMS), and multi-turn chatbot cancel/reschedule/claim intents
 - [x] **Independent Cross-Origin Peer:** `peer-nutrition-agent/` (`nutrition_verifier` with `verify_allergen_matrix` and `estimate_macros`), served with `Access-Control-Allow-Origin: *`
 - [x] **Same-Origin Module Confinement:** `resolveSameOrigin` blocks absolute/protocol-relative module escapes from peer manifests
 - [x] **`sly_data` Credential Firewall:** Recursive stripping of private keys before cross-origin dispatch with an explicit consent modal preview
@@ -104,9 +109,9 @@ npm run dev
 
 ```bash
 npm run validate      # WWAW 0.3 manifests, networks, headers & corpus
-npm test              # tsc --noEmit + Vitest (21 tests)
+npm test              # tsc --noEmit + Vitest (25 tests)
 npm run build         # Production bundles for frontend + peer
-cd backend && go test -race -count=1 ./...   # All 8 Go packages under -race
+cd backend && go test -race -count=1 ./...   # All 9 Go test packages under -race
 ```
 
 ### 3. Multi-Replica Cluster (Docker Compose)
@@ -127,7 +132,7 @@ Test against real Postgres + `pgvector`, Redis 7, GPU vLLM (`Qwen/Qwen2.5-7B-Ins
 
 No Cloudflare Pages or Netlify account required — [render.yaml](render.yaml) provisions all 3 Render services (`masalamesh`, `masalamesh-api`, `masalamesh-peer`) with native CORS headers and auto-generated secrets.
 
-1. **Neon PostgreSQL:** Create a free project → open SQL Editor → run [backend/migrations/001_init.sql](backend/migrations/001_init.sql) → copy `DATABASE_URL`.
+1. **Neon PostgreSQL:** Create a free project → open SQL Editor → run [backend/migrations/001_init.sql](backend/migrations/001_init.sql) and [backend/migrations/002_phone_waitlist.sql](backend/migrations/002_phone_waitlist.sql) (`002` also auto-applies on Go startup via `EnsureReservationSchema`) → copy `DATABASE_URL`.
 2. **Upstash Redis:** Create a free Redis database → copy the TLS `REDIS_URL` (`rediss://...`).
 3. **LLM Key (Recommended):** Create a free `GROQ_API_KEY` (and optional `GEMINI_API_KEY` for 384-dim embeddings + circuit-breaker failover) so default Managed Gateway traffic reaches live inference and 30-IP promotion.
 4. **Render Blueprint:** In Render Dashboard → **New → Blueprint** → select this GitHub repo → paste `DATABASE_URL`, `REDIS_URL`, and `GROQ_API_KEY` → **Apply**.
@@ -139,8 +144,8 @@ See [.env.example](.env.example) for all environment variables.
 
 ## Verification & Testing Status
 
-- **Verified locally:** WWAW MVP 0.3 manifest/corpus validator, `tsc --noEmit` (0 errors), Vitest **21/21 passing**, `go vet`, `gofmt`, and **8/8 Go test packages passing with `-race`**, plus Apple M4 Pro loopback benchmarks and 0 production npm vulnerabilities.
-- **Verified live on cloud:** `backend/Dockerfile` built and running on Render (`masalamesh-api.onrender.com/healthz` returning `"postgres":"ok"` on Neon `pgvector` and `"redis":"ok"` on Upstash Redis TLS).
+- **Verified locally:** WWAW MVP 0.3 manifest/corpus validator, `tsc --noEmit` (0 errors), Vitest **25/25 passing**, `go vet`, `gofmt`, and **9/9 Go test packages passing with `-race`**, plus Apple M4 Pro loopback benchmarks and 0 production npm vulnerabilities.
+- **Verified live on cloud:** All 3 Render Blueprint services deployed ([masalamesh.onrender.com](https://masalamesh.onrender.com), [masalamesh-peer.onrender.com](https://masalamesh-peer.onrender.com), [masalamesh-api.onrender.com/v1/status](https://masalamesh-api.onrender.com/v1/status)) returning `"postgres":"ok"` on Neon `pgvector` and `"redis":"ok"` on Upstash Redis TLS.
 - **Scoped for local/manual runs:** 2-replica Docker Compose cluster (`api-1`, `api-2`, Nginx LB), Google Colab Pro GPU harness, and rendered-UI visual walkthrough in Chrome. See **Verification Boundaries** in [docs/GSTACK_REVIEW.md](docs/GSTACK_REVIEW.md) for full details.
 
 ## Key Docs

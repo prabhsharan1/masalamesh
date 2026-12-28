@@ -26,7 +26,7 @@ async function init() {
   const desc = el(
     "p",
     {},
-    "Read-only cross-origin verifier hosted on its own origin (:4174). Calling agents discover /.well-known/agent-manifest.json and dynamically import /src/verifier-actions.js with credentials stripped via sly_data_policy."
+    `Read-only cross-origin verifier hosted on its own independent origin (${window.location.origin}). Calling agents discover /.well-known/agent-manifest.json and dynamically import /src/verifier-actions.js with credentials stripped via sly_data_policy.`
   );
 
   const links = el("div", { class: "links", style: "margin-bottom: 20px;" });

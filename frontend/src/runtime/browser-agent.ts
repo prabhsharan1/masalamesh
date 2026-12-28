@@ -1,5 +1,5 @@
 import { callBYOKProvider } from "./byok-providers";
-import { formatLocalDateStr, formatTime12h } from "./hours";
+import { formatLocalDateStr, formatLocalSlotDisplay, formatTime12h } from "./hours";
 import { buildCompactLocalContext, retrieveLocalContext, synthesizeGroundedReply } from "./local-grounder";
 import { defaultPeerOrigin, discoverPeer } from "./manifest-loader";
 import {
@@ -168,7 +168,7 @@ export class BrowserAgentRuntime {
         }
         const lines: string[] = [];
         for (const r of res.reservations.slice(0, 3)) {
-          lines.push(`• Reservation **${r.verification_code}** (${r.status}) — ${r.party_size} guests, ${new Date(r.slot_ts).toISOString().slice(0, 16).replace("T", " ")} UTC`);
+          lines.push(`• Reservation **${r.verification_code}** (${r.status}) — ${r.party_size} guests, ${formatLocalSlotDisplay(r.slot_ts)}`);
         }
         for (const w of res.waitlist.slice(0, 3)) {
           lines.push(`• Waitlist **${w.verification_code}** (${w.status}) — ${w.party_size} guests`);

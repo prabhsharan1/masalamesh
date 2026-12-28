@@ -86,6 +86,22 @@ export function formatLocalDateStr(dt: Date): string {
 }
 
 /**
+ * Formats a Date as zero-padded local 24-hour HH:MM.
+ */
+export function formatLocalTimeHHMM(dt: Date): string {
+  return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+}
+
+/**
+ * Formats an ISO/RFC3339 timestamp in the viewer's local timezone (e.g. "2026-12-28 · 7:00 PM").
+ */
+export function formatLocalSlotDisplay(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return `${formatLocalDateStr(dt)} · ${formatTime12h(formatLocalTimeHHMM(dt))}`;
+}
+
+/**
  * Converts a local YYYY-MM-DD date and HH:MM time into an RFC3339 string with
  * explicit local timezone offset (e.g. "2026-12-26T20:30:00-05:00").
  */

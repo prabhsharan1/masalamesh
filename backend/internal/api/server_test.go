@@ -509,3 +509,26 @@ func TestWebMCPTools_AndHealthMetrics(t *testing.T) {
 		t.Fatalf("metrics unexpected: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestRootInfoEndpoint_AndUnknownPath404(t *testing.T) {
+	env := newTestEnv(t)
+
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for GET /, got %d %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid JSON from GET /: %v", err)
+	}
+	if body["status"] != "ok" || body["service"] != "MasalaMesh API Gateway" {
+		t.Fatalf("unexpected GET / payload: %v", body)
+	}
+
+	miss := httptest.NewRecorder()
+	env.handler.ServeHTTP(miss, httptest.NewRequest(http.MethodGet, "/nonexistent-path", nil))
+	if miss.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown path, got %d %s", miss.Code, miss.Body.String())
+	}
+}

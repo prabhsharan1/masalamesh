@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import {
   formatLocalDateStr,
+  formatLocalSlotDisplay,
+  formatLocalTimeHHMM,
   formatTime12h,
   getDefaultReservationSlot,
   getOperatingHoursForDate,
@@ -104,6 +106,7 @@ export function ReservationPanel({
     status: number;
     data: ReservationResponse;
     bookedSlotLabel: string;
+    bookedSlotTs: string;
   } | null>(null);
 
   // Manage & SMS state
@@ -227,7 +230,7 @@ export function ReservationPanel({
       setError(check.error || "Please choose an upcoming time within restaurant hours.");
       return;
     }
-    const slotTs = isReplay && result ? result.data.slot_ts : toLocalRFC3339(dateStr, slotTime);
+    const slotTs = isReplay && result ? result.bookedSlotTs : toLocalRFC3339(dateStr, slotTime);
     if (!slotTs) {
       setError("Please select a valid date and time slot.");
       return;
@@ -247,7 +250,7 @@ export function ReservationPanel({
         slot_ts: slotTs,
         dietary_notes: dietaryNotes,
       });
-      setResult({ ...res, bookedSlotLabel: bookedLabel });
+      setResult({ ...res, bookedSlotLabel: bookedLabel, bookedSlotTs: slotTs });
       setLookupCode(res.data.verification_code);
       setLookupPhone(res.data.phone_number);
       onBookingActivity?.(res.data.verification_code, res.data.phone_number);
@@ -854,7 +857,7 @@ export function ReservationPanel({
                             </span>
                           </div>
                           <span className="tabular-nums text-[#5A4D44]">
-                            {r.guest_name} · {r.party_size} guests · {new Date(r.slot_ts).toISOString().slice(0, 16).replace("T", " ")} UTC
+                            {r.guest_name} · {r.party_size} guests · {formatLocalSlotDisplay(r.slot_ts)}
                           </span>
                         </div>
 
@@ -867,9 +870,10 @@ export function ReservationPanel({
                                 if (reschedCode === r.verification_code) {
                                   setReschedCode(null);
                                 } else {
+                                  const dt = new Date(r.slot_ts);
                                   setReschedCode(r.verification_code);
-                                  setReschedDate(new Date(r.slot_ts).toISOString().slice(0, 10));
-                                  setReschedTime(new Date(r.slot_ts).toISOString().slice(11, 16));
+                                  setReschedDate(formatLocalDateStr(dt));
+                                  setReschedTime(formatLocalTimeHHMM(dt));
                                   setReschedParty(r.party_size);
                                 }
                               }}
@@ -956,7 +960,7 @@ export function ReservationPanel({
                             </span>
                           </div>
                           <span className="tabular-nums text-[#6B4A1E]">
-                            {w.party_size} guests · {new Date(w.slot_ts).toISOString().slice(0, 16).replace("T", " ")} UTC
+                            {w.party_size} guests · {formatLocalSlotDisplay(w.slot_ts)}
                           </span>
                         </div>
                         {w.status === "NOTIFIED" && (

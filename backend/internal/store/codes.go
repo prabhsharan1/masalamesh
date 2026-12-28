@@ -7,7 +7,18 @@ import (
 	"math/big"
 	"strings"
 	"time"
+	_ "time/tzdata"
 )
+
+var restaurantLocation = loadRestaurantLocation()
+
+func loadRestaurantLocation() *time.Location {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		return time.FixedZone("EST", -5*3600)
+	}
+	return loc
+}
 
 const codeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
@@ -43,7 +54,8 @@ func PhonesMatch(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(na), []byte(nb)) == 1
 }
 
-// FormatSlotHuman returns a clean UTC/offset-preserving display time for SMS bodies.
+// FormatSlotHuman returns a clean restaurant-local (America/New_York) display time for SMS bodies.
 func FormatSlotHuman(t time.Time) string {
-	return fmt.Sprintf("%s at %s", t.Format("Mon Jan 2"), t.Format("3:04 PM"))
+	local := t.In(restaurantLocation)
+	return fmt.Sprintf("%s at %s %s", local.Format("Mon Jan 2"), local.Format("3:04 PM"), local.Format("MST"))
 }

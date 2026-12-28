@@ -119,6 +119,7 @@ func NewServer(deps Dependencies) *Server {
 // Handler returns the HTTP handler with middleware (CORS, panic recovery).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.handleRoot)
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.HandleFunc("GET /v1/status", s.handleHealthz)
 	mux.HandleFunc("GET /metrics", s.handleMetrics)
@@ -768,6 +769,23 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 		return errors.New("request body must contain a single JSON object")
 	}
 	return nil
+}
+
+func (s *Server) handleRoot(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"service":     "MasalaMesh API Gateway",
+		"status":      "ok",
+		"replica_id":  s.cfg.ReplicaID,
+		"flagship_ui": "https://masalamesh.onrender.com",
+		"peer_agent":  "https://masalamesh-peer.onrender.com",
+		"endpoints": map[string]string{
+			"status":       "GET /v1/status",
+			"healthz":      "GET /healthz",
+			"infer":        "POST /v1/agent/infer",
+			"reservations": "POST /v1/tools/reservations",
+			"live_events":  "GET /v1/live/events",
+		},
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

@@ -11,6 +11,8 @@ import {
   resolveOpenAIChatEndpoint,
 } from "../byok-providers";
 import {
+  formatLocalSlotDisplay,
+  formatLocalTimeHHMM,
   formatTime12h,
   getDefaultReservationSlot,
   toLocalRFC3339,
@@ -271,6 +273,11 @@ describe("reservation operating hours validation", () => {
       dateStr: "2026-12-23",
       slotTime: "19:00",
     });
+
+    const eveningLocal = toLocalRFC3339("2026-12-28", "19:00")!;
+    expect(formatLocalTimeHHMM(new Date(eveningLocal))).toBe("19:00");
+    expect(formatLocalSlotDisplay(eveningLocal)).toBe("2026-12-28 · 7:00 PM");
+    expect(formatLocalSlotDisplay("not-a-timestamp")).toBe("not-a-timestamp");
   });
 });
 

@@ -424,6 +424,16 @@ Re-verified everything from scratch before deploy work. Findings, all fixed and 
 - **[P1 | Security] Peer allowlist vouched for the origin, not the URL the peer's manifest named.** `discoverPeer` accepted an absolute `actions.module`/`network_json` URL on any host and the frontend then `import()`ed it. Fixed with `resolveSameOrigin` (rejects absolute, protocol-relative and look-alike hosts). Two new Vitest cases, including `discoverPeer` against a hostile manifest.
 - **[P2]** Runtime created with first-render mode/BYOK snapshot (toggle during manifest load was lost) → re-sync effect. Dangling `hocon` path removed from the flagship manifest. Two files were not `gofmt`-clean.
 
+## Pre-Recording Audit (2026-12-28)
+
+Final `/review` + `/qa-only` + `/cso` + `/document-release` pass before recording the `<2 min` Devpost demo video:
+
+- **[FIXED | P0 | Timezone]** `ReservationPanel.tsx` previously re-sent UTC `Z` `slot_ts` on **Replay Same Key**, which failed evening EST operating-hours validation (`00:00Z` midnight), and displayed/prefilled Manage & Reschedule slots in UTC. Stored original offset-preserving `bookedSlotTs` for replays and added `formatLocalTimeHHMM` / `formatLocalSlotDisplay` across Manage, Waitlist, and chatbot lookup. `backend/internal/store/codes.go` now embeds `time/tzdata` and formats SMS alert times in `America/New_York` (`FormatSlotHuman`).
+- **[FIXED | P1 | Privacy]** Removed local macOS username path from tracked `.mcp.json` (`"codebase-memory-mcp"`). Tracked secret grep confirmed 0 leaked keys/tokens across git.
+- **[FIXED | P1 | Doc Sync]** Synced `README.md`, `docs/DEVPOST_SUBMISSION.md`, `docs/SPEC.md`, `docs/BENCHMARKS.md`, and `.env.example` with live Render URLs, `6` WWAW actions (`manage_reservation`, `join_waitlist`), content-blocker-safe `/v1/status` & `/v1/live/events` aliases, `002_phone_waitlist.sql`, `SLOT_MAX_CAPACITY`, `25/25` Vitest count, and updated bundle sizes (`349.80 kB` JS / `45.13 kB` CSS).
+- **[FIXED | P2 | Polish]** Updated `peer-nutrition-agent/src/main.ts` to show dynamic `window.location.origin` instead of hardcoded `(:4174)`, and added friendly JSON `GET /{$}` route on `masalamesh-api` (unknown paths still return `404`).
+- **Live Stack Status:** All 3 Render Blueprint services (`masalamesh.onrender.com`, `masalamesh-peer.onrender.com`, `masalamesh-api.onrender.com`) live with Neon PostgreSQL (`pgvector`) and Upstash Redis (TLS).
+
 ## Verification Boundaries (what is NOT proven yet)
 
 Stated plainly so the report above is not read as more than it is:

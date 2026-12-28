@@ -144,24 +144,27 @@ Exact allergen and dietary compatibility check across one or more `dish_ids`.
 
 ### 2.4 `POST /v1/tools/reservations`
 
-Idempotent table booking backed by PostgreSQL unique `idempotency_key`.
+Idempotent, phone-verified table booking backed by PostgreSQL unique `idempotency_key` and per-slot advisory-locked capacity (`SLOT_MAX_CAPACITY`, default `12`).
 
 **Required Header:** `Idempotency-Key: <uuid-or-client-key>` (missing -> HTTP `400`).
 
 **Validation Rules (enforced on both frontend and Go backend):**
+- Validates `phone_number` (10–15 digits, normalized E.164/digits) and assigns a unique `verification_code` (`MM-XXXX`).
 - Rejects past dates and past seating times (`400 Bad Request`, `"reservation date and time cannot be in the past"`).
-- Enforces day-of-week dining hours in the submitted RFC3339 timestamp's offset (persisted as UTC):
+- Enforces day-of-week dining hours in the submitted RFC3339 timestamp's offset (persisted as UTC; SMS alert text formatted in `America/New_York` via embedded `time/tzdata`):
   - **Mon–Thu:** `11:30 AM – 10:00 PM`
   - **Fri–Sat:** `11:30 AM – 11:00 PM`
   - **Sunday:** `12:00 PM – 9:30 PM`
   (outside hours -> `400 Bad Request`).
+- Enforces per-slot seat limit inside `pg_advisory_xact_lock` (returns `409 Conflict` when remaining capacity is insufficient).
 
 **Request:**
 ```json
 {
   "guest_name": "Aarav Patel",
+  "phone_number": "201-555-0192",
   "party_size": 4,
-  "slot_ts": "2027-01-10T19:00:00Z",
+  "slot_ts": "2027-01-10T19:00:00-05:00",
   "dietary_notes": "1 guest nut-free Jain"
 }
 ```
@@ -170,15 +173,28 @@ Idempotent table booking backed by PostgreSQL unique `idempotency_key`.
 ```json
 {
   "reservation_id": "9f4b2c1a-...",
+  "verification_code": "MM-4K8P",
+  "phone_number": "+12015550192",
   "idempotency_key": "idem_...",
   "replayed": false,
   "status": "CONFIRMED",
   "guest_name": "Aarav Patel",
   "party_size": 4,
-  "slot_ts": "2027-01-10T19:00:00Z",
+  "slot_ts": "2027-01-11T00:00:00Z",
   "dietary_notes": "1 guest nut-free Jain"
 }
 ```
+
+### 2.4b Reservation Lifecycle, Waitlist & SMS Inbox Endpoints
+
+All mutation endpoints verify `(verification_code, phone_number)` with constant-time comparison (`PhonesMatch`). Optional `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` env vars forward notifications to carrier SMS alongside the in-app inbox.
+
+- `GET /v1/tools/reservations/availability?slot_ts=<rfc3339>` — Returns `{ slot_ts, max_capacity, booked_seats, available_seats, waitlist_count }`.
+- `POST /v1/tools/reservations/cancel` — Cancels a `CONFIRMED` booking (`verification_code`, `phone_number`) and FIFO-promotes matching waitlisted guests to `NOTIFIED` with a `WAITLIST_AVAILABLE` SMS alert.
+- `POST /v1/tools/reservations/modify` — Reschedules `new_slot_ts` and/or changes `new_party_size` using sorted `pg_advisory_xact_lock` order to prevent deadlocks; notifies waitlisted guests for freed seats.
+- `POST /v1/tools/reservations/lookup` — Returns matching `reservations`, `waitlist`, and `notifications` for `(phone_number, optional verification_code)`.
+- `POST /v1/tools/waitlist` — Enqueues a guest on a full/desired slot with unique `WL-XXXX` code and `WAITLIST_JOINED` SMS alert.
+- `POST /v1/tools/waitlist/claim` — Atomically converts a `NOTIFIED` waitlist entry (`WL-XXXX`, `phone_number`) into a confirmed `MM-XXXX` reservation.
 
 ---
 
@@ -229,9 +245,9 @@ Triggers a synthetic 35-distinct-IP burst strictly against a **server-side allow
 
 ---
 
-### 2.7 `GET /v1/telemetry/stream` (SSE)
+### 2.7 `GET /v1/telemetry/stream` (alias: `GET /v1/live/events`, SSE)
 
-On-demand Server-Sent Events stream. Client opens **only** when the Telemetry Drawer is expanded.
+On-demand Server-Sent Events stream. Client uses the content-blocker-safe `/v1/live/events` alias and opens **only** when the Telemetry Drawer is expanded.
 
 - **Concurrency caps:** Global max `50`, per-IP max `2` (excess -> HTTP `429`).
 - **Headers:** `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`, `X-Accel-Buffering: no`.
@@ -254,9 +270,10 @@ On-demand Server-Sent Events stream. Client opens **only** when the Telemetry Dr
 
 ---
 
-### 2.8 `GET /healthz` and `GET /metrics`
+### 2.8 `GET /{$}`, `GET /healthz` (alias: `GET /v1/status`), and `GET /metrics`
 
-- `GET /healthz` -> `200 OK` `{ "status": "ok", "replica_id": "api-1", "corpus_version": 1, "redis": "ok", "postgres": "ok", "l1_faqs": 12 }`. Used by frontend warm-up ping on mount.
+- `GET /{$}` -> `200 OK` friendly JSON service summary (`service`, `status`, `replica_id`, `flagship_ui`, `peer_agent`, `endpoints`). Unknown paths still return `404`.
+- `GET /healthz` & `GET /v1/status` -> `200 OK` `{ "status": "ok", "replica_id": "render-api-1", "corpus_version": 1, "redis": "ok", "postgres": "ok", "l1_faqs": 12 }`. Frontend pings the content-blocker-safe `/v1/status` alias on mount.
 - `GET /metrics` -> Prometheus exposition format (`masalamesh_requests_total{tier=...}`, `masalamesh_latency_ms`, `masalamesh_tokens_saved_total`, `masalamesh_promotions_total`, `masalamesh_sse_clients`).
 
 ---
@@ -266,7 +283,7 @@ On-demand Server-Sent Events stream. Client opens **only** when the Telemetry Dr
 - **Flagship Manifest:** `/.well-known/agent-manifest.json`
   - `schema_version: "0.3"`
   - `networks`: points to `/agents/masala-mesh.network.json` (`front_agent: "masala_concierge"`).
-  - `actions.agentTools`: `["search_menu", "check_dietary", "create_reservation", "verify_nutrition_with_peer"]`.
+  - `actions.agentTools`: `["search_menu", "check_dietary", "create_reservation", "manage_reservation", "join_waitlist", "verify_nutrition_with_peer"]`.
   - `peer_policy`: `{ "mode": "closed", "allowed_peers": ["https://masalamesh-peer.onrender.com", "https://peer-nutrition.masalamesh.dev", "http://localhost:4174"] }`.
   - Same-origin module confinement: `resolveSameOrigin` rejects any peer manifest `actions.module` or `network_json` URL resolving outside the allowlisted peer origin.
   - `sly_data_policy`: credentials/API keys strictly barred from cross-site peer calls.
@@ -297,4 +314,10 @@ On-demand Server-Sent Events stream. Client opens **only** when the Telemetry Dr
 - `corpus_meta`: singleton row (`id = 1`) holding active `corpus_version`.
 - `knowledge_chunks`: restaurant dishes & policies with generated `tsv` (`tsvector` + GIN index) and optional `embedding vector(384)`. No HNSW index below 10,000 rows.
 - `promoted_faqs`: durable FAQ store keyed by `cluster_id` with unique `canonical_hash`, `dietary_facets TEXT[]`, `dish_ids TEXT[]`, `source_chunk_ids TEXT[]`, `corpus_version INT`, `embedding vector(384)`, `distinct_ip_count INT`, `hit_count BIGINT`. Uses conditional upsert (`ON CONFLICT (cluster_id) DO UPDATE ... WHERE old.corpus_version < new.corpus_version`) so re-promotion works cleanly after corpus invalidation.
-- `reservations`: transactional table bookings with unique `idempotency_key` and `party_size BETWEEN 1 AND 20` check constraint.
+- `reservations`: transactional table bookings with unique `idempotency_key`, `party_size BETWEEN 1 AND 20`, plus `phone_number`, `verification_code`, and `slot_bucket` columns added in `002_phone_waitlist.sql`.
+
+### 5.1 Migration `002_phone_waitlist.sql` (auto-applied on startup)
+
+- Adds `phone_number`, `verification_code`, `slot_bucket` + indexes to `reservations`.
+- `waitlist_entries`: FIFO queue (`verification_code` `WL-XXXX`, `slot_bucket`, `status IN ('WAITING', 'NOTIFIED', 'CLAIMED', 'CANCELLED')`, `notified_at`, `created_at`).
+- `sms_notifications`: in-app SMS Alerts inbox (`phone_number`, `verification_code`, `kind`, `message`, `delivery_mode`, `created_at`).
