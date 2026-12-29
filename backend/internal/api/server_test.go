@@ -533,3 +533,35 @@ func TestRootInfoEndpoint_AndUnknownPath404(t *testing.T) {
 		t.Fatalf("expected 404 for unknown path, got %d %s", miss.Code, miss.Body.String())
 	}
 }
+
+func TestLiveEventsSSEHeaders(t *testing.T) {
+	env := newTestEnv(t)
+	ts := httptest.NewServer(env.handler)
+	defer ts.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/v1/live/events", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET /v1/live/events: %v", err)
+	}
+	defer func() {
+		cancel()
+		_ = resp.Body.Close()
+	}()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-cache, no-transform" {
+		t.Fatalf("expected Cache-Control 'no-cache, no-transform', got %q", cc)
+	}
+	if xab := resp.Header.Get("X-Accel-Buffering"); xab != "no" {
+		t.Fatalf("expected X-Accel-Buffering 'no', got %q", xab)
+	}
+}

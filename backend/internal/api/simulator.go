@@ -104,8 +104,8 @@ func (s *Server) runSimulationBurst(runID, promptID, query string, syntheticIPs 
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 
-	// Bounded concurrency semaphore so bursts exercise real concurrency safely.
-	sem := make(chan struct{}, 10)
+	// Keep concurrency modest so Upstash Free Tier TLS connections do not spike or drop frames.
+	sem := make(chan struct{}, 3)
 	var wg sync.WaitGroup
 	for i := 1; i <= syntheticIPs; i++ {
 		wg.Add(1)
@@ -123,7 +123,7 @@ func (s *Server) runSimulationBurst(runID, promptID, query string, syntheticIPs 
 				Promoted:  idx >= s.cfg.PromotionThreshold,
 			}
 			if s.tracker != nil {
-				p, err := s.tracker.Record(ctx, promotion.RecordOptions{
+				opts := promotion.RecordOptions{
 					NamespacePrefix: "sim:",
 					ClientHMAC:      fakeHMAC,
 					ClusterID:       clusterID,
@@ -139,7 +139,22 @@ func (s *Server) runSimulationBurst(runID, promptID, query string, syntheticIPs 
 						CorpusVersion:  corpusVer,
 						Answer:         "[Simulated isolated promotion demo]",
 					},
-				})
+				}
+				var p promotion.Progress
+				var err error
+				for attempt := 0; attempt < 3; attempt++ {
+					p, err = s.tracker.Record(ctx, opts)
+					if err == nil {
+						break
+					}
+					if attempt < 2 {
+						select {
+						case <-ctx.Done():
+							return
+						case <-time.After(150 * time.Millisecond):
+						}
+					}
+				}
 				if err != nil {
 					s.logger.Warn("simulator lua record failed", "run_id", runID, "err", err)
 					return

@@ -89,6 +89,11 @@ func main() {
 		if parseErr != nil {
 			logger.Warn("invalid REDIS_URL; running without Redis L2", "err", parseErr)
 		} else {
+			opts.ReadTimeout = 10 * time.Second
+			opts.WriteTimeout = 10 * time.Second
+			opts.MaxRetries = 3
+			opts.PoolSize = 6
+			opts.ConnMaxIdleTime = 60 * time.Second
 			rdb = redis.NewClient(opts)
 			defer func() { _ = rdb.Close() }()
 			gate = cache.NewRedisGate(rdb, cfg.RateLimitCap, cfg.RateLimitRefill)

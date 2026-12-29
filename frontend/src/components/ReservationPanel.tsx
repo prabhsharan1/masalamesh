@@ -108,6 +108,15 @@ export function ReservationPanel({
     bookedSlotLabel: string;
     bookedSlotTs: string;
   } | null>(null);
+  const [lastConfirmed, setLastConfirmed] = useState<{
+    idempotencyKey: string;
+    guestName: string;
+    phoneNumber: string;
+    partySize: number;
+    slotTs: string;
+    dietaryNotes: string;
+    bookedSlotLabel: string;
+  } | null>(null);
 
   // Manage & SMS state
   const [lookupCode, setLookupCode] = useState("");
@@ -251,6 +260,15 @@ export function ReservationPanel({
         dietary_notes: dietaryNotes,
       });
       setResult({ ...res, bookedSlotLabel: bookedLabel, bookedSlotTs: slotTs });
+      setLastConfirmed({
+        idempotencyKey: keyToUse,
+        guestName: trimmedName,
+        phoneNumber,
+        partySize: finalPartySize,
+        slotTs,
+        dietaryNotes,
+        bookedSlotLabel: bookedLabel,
+      });
       setLookupCode(res.data.verification_code);
       setLookupPhone(res.data.phone_number);
       onBookingActivity?.(res.data.verification_code, res.data.phone_number);
@@ -263,6 +281,38 @@ export function ReservationPanel({
       } else {
         setError(err instanceof Error ? err.message : String(err));
       }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const replayLastConfirmed = async () => {
+    if (!lastConfirmed) return;
+    setSubmitting(true);
+    setError(null);
+    setSlotFullPrompt(null);
+    setWaitlistJoined(null);
+    setIdempotencyKey(lastConfirmed.idempotencyKey);
+    try {
+      const res = await create_reservation(apiBase, lastConfirmed.idempotencyKey, {
+        guest_name: lastConfirmed.guestName,
+        phone_number: lastConfirmed.phoneNumber,
+        party_size: lastConfirmed.partySize,
+        slot_ts: lastConfirmed.slotTs,
+        dietary_notes: lastConfirmed.dietaryNotes,
+      });
+      setResult({
+        ...res,
+        bookedSlotLabel: lastConfirmed.bookedSlotLabel,
+        bookedSlotTs: lastConfirmed.slotTs,
+      });
+      setLookupCode(res.data.verification_code);
+      setLookupPhone(res.data.phone_number);
+      onBookingActivity?.(res.data.verification_code, res.data.phone_number);
+      void refreshAvailability(dateStr, slotTime);
+      void fetchInbox(res.data.phone_number);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSubmitting(false);
     }
@@ -658,17 +708,30 @@ export function ReservationPanel({
                   <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#E0D5C5] bg-[#FAF6F0] px-3 py-2 text-xs">
                     <span className="font-medium text-[#6B5D53]">Idempotency-Key:</span>
                     <code className="font-mono text-[#8E2F10]">{idempotencyKey}</code>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIdempotencyKey(makeKey());
-                        setResult(null);
-                      }}
-                      className="ml-auto inline-flex items-center gap-1 rounded-lg border border-[#D4C5B2] bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-medium text-[#4E4239] hover:border-[#B8431B]"
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                      New Key
-                    </button>
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                      {lastConfirmed && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => void replayLastConfirmed()}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#1A5173]/30 bg-[#E8F2F8] px-2.5 py-1 text-[11px] font-semibold text-[#1A5173] transition hover:bg-[#DCEAF4] disabled:opacity-50"
+                        >
+                          <Repeat className="h-3 w-3" />
+                          Replay Same Key
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIdempotencyKey(makeKey());
+                          setResult(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#D4C5B2] bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-medium text-[#4E4239] hover:border-[#B8431B]"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        New Key
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -692,18 +755,6 @@ export function ReservationPanel({
                     >
                       <Bell className="h-3.5 w-3.5" />
                       Join Waitlist Instead
-                    </button>
-                  )}
-
-                  {engineMode && result && (
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void submitBooking(result.data.idempotency_key)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#1A5173]/30 bg-[#E8F2F8] px-4 py-2 text-xs font-semibold text-[#1A5173] transition hover:bg-[#DCEAF4]"
-                    >
-                      <Repeat className="h-3.5 w-3.5" />
-                      Replay Same Key
                     </button>
                   )}
                 </div>

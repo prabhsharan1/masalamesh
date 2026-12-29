@@ -13,7 +13,7 @@ import (
 
 const (
 	SubscriberBufferSize = 128
-	KeepaliveInterval    = 20 * time.Second
+	KeepaliveInterval    = 10 * time.Second
 )
 
 // ErrSSELimitExceeded indicates global or per-IP concurrent SSE stream limits were hit.
@@ -129,7 +129,7 @@ func (h *SSEHub) ServeStream(w http.ResponseWriter, r *http.Request, ipHMAC stri
 	defer unsub()
 
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
