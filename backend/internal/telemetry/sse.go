@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	SubscriberBufferSize = 32
+	SubscriberBufferSize = 128
 	KeepaliveInterval    = 20 * time.Second
 )
 

@@ -100,12 +100,12 @@ func (s *Server) handleDemoSimulate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) runSimulationBurst(runID, promptID, query string, syntheticIPs int, corpusVer int64) {
 	_, canonicalHash := admission.Canonicalize(query)
-	clusterID := fmt.Sprintf("sim_%s_%s", promptID, canonicalHash[:8])
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	clusterID := fmt.Sprintf("sim_%s_%s_%s", runID, promptID, canonicalHash[:8])
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 
 	// Bounded concurrency semaphore so bursts exercise real concurrency safely.
-	sem := make(chan struct{}, 6)
+	sem := make(chan struct{}, 10)
 	var wg sync.WaitGroup
 	for i := 1; i <= syntheticIPs; i++ {
 		wg.Add(1)

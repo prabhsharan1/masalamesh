@@ -107,6 +107,7 @@ export function TelemetryDrawer({
       } else if (!res.ok) {
         setSimStatus(`Simulator error (${res.status}): ${body?.message || body?.error || "failed"}`);
       } else {
+        setEvents([]);
         setSimStatus(`Launched ${body.synthetic_ips}-IP isolated burst (${body.isolated_namespace}) — run ${body.run_id}`);
       }
     } catch (err) {
