@@ -359,9 +359,10 @@ func TestReservations_ModifyAndConcurrentCapacitySafety(t *testing.T) {
 
 	created, full := 0, 0
 	for _, c := range codes {
-		if c == http.StatusCreated {
+		switch c {
+		case http.StatusCreated:
 			created++
-		} else if c == http.StatusConflict {
+		case http.StatusConflict:
 			full++
 		}
 	}

@@ -93,15 +93,28 @@ export function parseReservationIntent(
   const newPartySize = extractPartySize(text);
 
   let action: ReservationAction | null = null;
-  if (/\b(claim|confirm waitlist|accept waitlist|take (?:my |the )?(?:waitlist )?(?:spot|table))\b/i.test(text)) {
+  if (
+    /\b(claim|confirm waitlist|accept waitlist|take (?:my |the )?(?:waitlist )?(?:spot|table))\b/i.test(text) ||
+    (/\b(claim|confirm|accept)\b/i.test(text) && Boolean(code?.startsWith("WL-")))
+  ) {
     action = "claim";
-  } else if (/\b(cancel|delete|drop|call off|remove)\b.*\b(reservation|booking|table|waitlist)\b|\b(cancel my|cancel booking|cancel reservation)\b/i.test(text)) {
+  } else if (
+    /\b(cancel|delete|drop|call off|remove)\b.*\b(reservation|booking|table|waitlist|my|it)\b|\b(cancel my|cancel booking|cancel reservation)\b|^["']?\s*cancel\b/i.test(text) ||
+    (/\b(cancel|delete|drop|call off|remove)\b/i.test(text) && Boolean(code || phone))
+  ) {
     action = "cancel";
-  } else if (/\b(change|modify|reschedule|move|update|edit|switch)\b.*\b(reservation|booking|table|time|party|guests?)\b|\b(reschedule|change my)\b/i.test(text)) {
+  } else if (
+    /\b(change|modify|reschedule|move|update|edit|switch)\b.*\b(reservation|booking|table|time|party|guests?|my|it)\b|\b(reschedule|change my)\b/i.test(text) ||
+    (/\b(change|modify|reschedule|move|update|edit|switch)\b/i.test(text) &&
+      Boolean(code || newTimeHHMM || newDateStr || newPartySize))
+  ) {
     action = "modify";
-  } else if (/\b(check|status|lookup|find|view|show)\b.*\b(reservation|booking|waitlist|sms|messages?|alerts?)\b/i.test(text)) {
+  } else if (
+    /\b(check|status|lookup|find|view|show)\b.*\b(reservation|booking|waitlist|sms|messages?|alerts?)\b/i.test(text) ||
+    (/\b(check|status|lookup|find|view|show)\b/i.test(text) && Boolean(code))
+  ) {
     action = "lookup";
-  } else if (code && newTimeHHMM) {
+  } else if (code && (newTimeHHMM || newDateStr || newPartySize)) {
     action = "modify";
   }
 

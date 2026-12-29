@@ -366,6 +366,32 @@ describe("reservation-intent chatbot parser", () => {
       phone: "+12015550199",
     });
   });
+
+  it("matches short cancel and modify commands with booking codes", () => {
+    expect(parseReservationIntent("Cancel MM-PJWU 5483331234", null, {}, clock)).toMatchObject({
+      action: "cancel",
+      code: "MM-PJWU",
+      phone: "+15483331234",
+    });
+    expect(parseReservationIntent('"Cancel MM-PJWU 5483331234"', null, {}, clock)).toMatchObject({
+      action: "cancel",
+      code: "MM-PJWU",
+      phone: "+15483331234",
+    });
+    expect(parseReservationIntent("Cancel WL-7Q2M 201-555-0192", null, {}, clock)).toMatchObject({
+      action: "cancel",
+      code: "WL-7Q2M",
+      phone: "+12015550192",
+    });
+    expect(
+      parseReservationIntent("Modify MM-4K8P 201-555-0192 to 8:00 PM", null, {}, clock)
+    ).toMatchObject({
+      action: "modify",
+      code: "MM-4K8P",
+      phone: "+12015550192",
+      newTimeHHMM: "20:00",
+    });
+  });
 });
 
 describe("peer-nutrition-agent verifier-actions.js", () => {
