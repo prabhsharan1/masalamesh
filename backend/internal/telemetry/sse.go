@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,6 +19,10 @@ const (
 
 // ErrSSELimitExceeded indicates global or per-IP concurrent SSE stream limits were hit.
 var ErrSSELimitExceeded = errors.New("ErrSSELimitExceeded")
+
+// proxyFlushFrame is an 8 KB standard SSE comment (ignored by EventSource) that
+// pushes events through reverse-proxy chunk buffers (such as Render static rewrites).
+var proxyFlushFrame = []byte(":" + strings.Repeat(" ", 8192) + "\n\n")
 
 type subscriber struct {
 	ipHMAC string
@@ -100,7 +105,15 @@ func (h *SSEHub) Broadcast(ev model.TelemetryEvent) {
 		return
 	}
 	frame := []byte(fmt.Sprintf("event: telemetry\ndata: %s\n\n", data))
+	h.broadcastFrame(frame)
+}
 
+// FlushProxyBuffer sends an 8 KB SSE comment frame so buffering proxies flush queued events.
+func (h *SSEHub) FlushProxyBuffer() {
+	h.broadcastFrame(proxyFlushFrame)
+}
+
+func (h *SSEHub) broadcastFrame(frame []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for sub := range h.clients {
@@ -134,6 +147,7 @@ func (h *SSEHub) ServeStream(w http.ResponseWriter, r *http.Request, ipHMAC stri
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(":connected\n\n"))
+	_, _ = w.Write(proxyFlushFrame)
 	flusher.Flush()
 
 	ticker := time.NewTicker(h.keepalive)

@@ -188,7 +188,11 @@ func (s *Server) runSimulationBurst(runID, promptID, query string, syntheticIPs 
 				Promoted:            prog.Promoted,
 				Simulated:           true,
 			})
+			if prog.Current%5 == 0 || prog.JustEnqueued || prog.Promoted {
+				s.sse.FlushProxyBuffer()
+			}
 		}(i)
 	}
 	wg.Wait()
+	s.sse.FlushProxyBuffer()
 }

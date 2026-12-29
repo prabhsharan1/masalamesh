@@ -564,4 +564,11 @@ func TestLiveEventsSSEHeaders(t *testing.T) {
 	if xab := resp.Header.Get("X-Accel-Buffering"); xab != "no" {
 		t.Fatalf("expected X-Accel-Buffering 'no', got %q", xab)
 	}
+	buf := make([]byte, len(":connected\n\n"))
+	if _, err := resp.Body.Read(buf); err != nil {
+		t.Fatalf("read initial SSE frame: %v", err)
+	}
+	if string(buf) != ":connected\n\n" {
+		t.Fatalf("expected initial :connected frame, got %q", string(buf))
+	}
 }
