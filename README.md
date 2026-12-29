@@ -152,6 +152,5 @@ See [.env.example](.env.example) for all environment variables.
 
 - [docs/SPEC.md](docs/SPEC.md) — Locked API contracts, Lua key schema, and Postgres schema
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md) — Go micro-benchmarks, percentiles, and free-tier budget
-- [docs/DEVPOST_SUBMISSION.md](docs/DEVPOST_SUBMISSION.md) — Hackathon writeup and `<2 min` demo video script
 - [docs/GSTACK_REVIEW.md](docs/GSTACK_REVIEW.md) — Architecture review, P0/P1 invariants, security audit, and task log
 - [TODOS.md](TODOS.md) — Deferred post-hackathon engineering roadmap
